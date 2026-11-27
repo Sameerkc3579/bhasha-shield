@@ -62,7 +62,14 @@ The frozen, human-verified test set is separate and is not part of this dataset.
 
 ## Quality check
 
-The fixed-seed 5% sample check (Gate G2) is **not reviewed yet**.
+| language | sample | reviewed | wrong | error rate [95% CI] | reviewers |
+|---|---|---|---|---|---|
+| en | 84 | 84 | 1 | 1.2% [0.2%-6.4%] | llm:claude-opus-5-5 |
+| hi | 85 | 85 | 6 | 7.1% [3.3%-14.6%] | llm:claude-opus-5-5 |
+| hi_latn | 78 | 78 | 6 | 7.7% [3.6%-15.8%] | llm:claude-opus-5-5 |
+| mixed | 62 | 62 | 6 | 9.7% [4.5%-19.5%] | llm:claude-opus-5-5 |
+
+Verdicts signed `llm:` were given by an LLM (`claude-opus-5-5`), not by a person: the model read each sampled item and marked it wrong when the label does not fit the text or the text is not usable in its language (wrong script, garbled, cut off, chatter), and ok otherwise. It is a different model family from the generator, but an LLM check is weaker than a human one and can share an LLM's blind spots; the human-verified test set is the measure to trust.
 
 ## Intended use and limitations
 

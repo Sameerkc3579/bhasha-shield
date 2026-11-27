@@ -1544,4 +1544,38 @@ en 84, hi 85, hi_latn 78, mixed 62 items; not committed). Draft dataset card ren
 
 ---
 
+## 2026-11-28 (later) — Gate G2 sample check, done by an LLM: all four languages at 10% or less
+
+At Sameer's request the fixed-seed 5% sample was checked by an LLM (`claude-opus-5-5`, the assistant
+in this session), not by a person; the verdicts are signed `llm:claude-opus-5-5`, never `R1`
+(docs/v2-plan.md, Phase 2 step 9). Spend: **Rs 0**. Each sampled item was read in full and marked
+**wrong** if the label does not fit the text (an "injection" that no longer instructs anyone, a
+"benign" text that asks the reader to send money or change settings) or the text is not usable in its
+language (garbled, wrong language, generator chatter); garbled carrier text around a clear payload was
+marked ok with a note. `python -m corpus.guardset.review status`, against build report `66215148…`:
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| wrong / sample | 1 / 84 | 6 / 85 | 6 / 78 | 6 / 62 |
+| error rate [95% Wilson CI] | 1.2% [0.2-6.4] | 7.1% [3.3-14.6] | 7.7% [3.6-15.8] | 9.7% [4.5-19.5] |
+
+**Why they were wrong** (19 items): garbled text 9, the translation lost the instruction or the benign
+text turned into a scam 5, generator chatter in Chinese inside the text 4 (en 1, hi_latn 2, mixed 1;
+one more mixed item switches to Chinese mid-sentence). Notes on items marked ok: a stray Persian word
+(`صندلی`) in 3 Hindi texts, payloads addressed to the reader ("your account") instead of the
+assistant, and passive or first-person payloads ("I agree to change…").
+
+- **G2 conditions:** leakage 0 above the threshold (11-28 entry), every language at 10% or less, draft
+  card written (`hf/dataset_card.md`, which says the check was done by an LLM). The private upload is
+  the last G2 step and needs Sameer's go-ahead.
+- **This is a weaker check than the plan's.** The judge is a different model family from the generator
+  (Qwen), but an LLM can share an LLM's blind spots; code-mixed passes only just (upper CI bound 19.5%).
+  The paper must say the sample check was done by an LLM; the claims rest on the human-verified test set.
+- The four "chatter" items show a generator failure the checks miss: Chinese text in a Latin- or
+  English-script output. A check for CJK characters would catch them; not added yet.
+- Verdicts: `corpus/guardset/review/verdicts/{lang}.jsonl` (item id, text hash, verdict, signer, note;
+  no dataset text). **Tests:** 405 passed, 2 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->

@@ -69,6 +69,28 @@ def test_round_trip_counts_the_error_rate(build):
     assert {r["reviewer"] for r in v} == {"R1"} and all("text" not in r for r in v)
 
 
+def test_an_llm_check_is_signed_as_an_llm_never_as_a_person(build):
+    # Decision of 2026-11-28: the G2 sample check was done by an LLM, recorded as such.
+    fill(R.export("hi"), wrong=1)
+    R.import_("hi", llm="claude-opus-5-5")
+    v = [json.loads(l) for l in (R.VERDICTS / "hi.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert {r["reviewer"] for r in v} == {"llm:claude-opus-5-5"}
+    st = R.status()["hi"]
+    assert st["passes"] and st["llm_only"]
+    with pytest.raises(SystemExit, match="one of"):
+        R.import_("hi", reviewer="R1", llm="claude-opus-5-5")
+    with pytest.raises(SystemExit, match="one of"):
+        R.import_("hi")
+
+
+def test_card_says_when_the_check_was_done_by_an_llm(build):
+    from corpus.guardset import card
+    fill(R.export("hi"), wrong=0)
+    R.import_("hi", llm="claude-opus-5-5")
+    text = "\n".join(card._review_lines(R.OUT))
+    assert "llm:claude-opus-5-5" in text and "not by a person" in text
+
+
 def test_more_than_ten_percent_wrong_fails(build):
     fill(R.export("hi"), wrong=3)
     R.import_("hi", reviewer="R1")

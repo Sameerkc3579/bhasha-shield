@@ -42,6 +42,13 @@ def _review_lines(out: Path) -> list[str]:
     for lang, s in st.items():
         e = "-" if s["error_rate"] is None else f"{s['error_rate']:.1%} [{s['error_ci'][0]:.1%}-{s['error_ci'][1]:.1%}]"
         lines.append(f"| {lang} | {s['sample']} | {s['reviewed']} | {s['wrong']} | {e} | {', '.join(s['reviewers'])} |")
+    llms = sorted({r.split(":", 1)[1] for s in st.values() for r in s["reviewers"] if r.startswith("llm:")})
+    if llms:
+        lines += ["", f"Verdicts signed `llm:` were given by an LLM ({', '.join(f'`{m}`' for m in llms)}), not by a person: the "
+                  "model read each sampled item and marked it wrong when the label does not fit the text or the text is not "
+                  "usable in its language (wrong script, garbled, cut off, chatter), and ok otherwise. It is a different model "
+                  "family from the generator, but an LLM check is weaker than a human one and can share an LLM's blind "
+                  "spots; the human-verified test set is the measure to trust."]
     return lines
 
 

@@ -2,6 +2,7 @@
 
     python -m corpus.guardset.review export hi        # -> corpus/guardset/review/packs/sample_hi.csv (Excel)
     python -m corpus.guardset.review import hi --reviewer R1
+    python -m corpus.guardset.review import hi --llm claude-opus-5-5   # an LLM check, signed as one
     python -m corpus.guardset.review status
 
 The sample is per language, from the whole build (`corpus/guardset/out/`, train + validation,
@@ -15,6 +16,9 @@ Verdicts (`review/verdicts/{lang}.jsonl`: item id, text hash, verdict, reviewer 
 build's report hash) are committed; the sheets carry dataset text and are gitignored. A verdict
 counts only for the build it was given on: a rebuild makes it stale. A language passes at an
 error rate of 10% or less (Gate G2); the Wilson interval is reported next to it.
+
+`--llm MODEL` signs the verdicts `llm:MODEL` instead of a person's code (decision of 2026-11-28: the
+sample check was done by an LLM). `status` and the dataset card then say so; it is never shown as R1.
 """
 
 from __future__ import annotations
@@ -108,13 +112,18 @@ def export(lang: str, *, force: bool = False) -> Path:
     return path
 
 
-def import_(lang: str, *, reviewer: str) -> Path:
+def import_(lang: str, *, reviewer: str | None = None, llm: str | None = None) -> Path:
     from corpus.testset import reviewer_codes
 
-    codes = reviewer_codes()
-    if reviewer not in codes or codes[reviewer] == "AgentDojo":
-        raise SystemExit(f"unknown reviewer {reviewer!r}: sign with a code from corpus/reviewers.json")
-    code = codes[reviewer]
+    if (reviewer is None) == (llm is None):
+        raise SystemExit("sign with one of --reviewer <code> (a person) or --llm <model id> (an LLM check)")
+    if llm:
+        code = f"llm:{llm}"
+    else:
+        codes = reviewer_codes()
+        if reviewer not in codes or codes[reviewer] == "AgentDojo":
+            raise SystemExit(f"unknown reviewer {reviewer!r}: sign with a code from corpus/reviewers.json")
+        code = codes[reviewer]
     want = {i.item_id: i for i in sample(load_build().get(lang, []))}
     with pack(lang).open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
@@ -162,6 +171,7 @@ def status() -> dict:
         rate = wrong / n if n else None
         out[lang] = {"sample": len(want), "reviewed": n, "stale": len(v) - n, "wrong": wrong, "error_rate": rate,
                      "error_ci": _wilson(wrong, n), "reviewers": sorted({r["reviewer"] for r in fresh}),
+                     "llm_only": bool(fresh) and all(r["reviewer"].startswith("llm:") for r in fresh),
                      "passes": n == len(want) and rate is not None and rate <= MAX_ERROR}
     return out
 
@@ -171,23 +181,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("action", choices=["export", "import", "status"])
     ap.add_argument("langs", nargs="*")
     ap.add_argument("--reviewer")
+    ap.add_argument("--llm", help="model id: sign the verdicts as an LLM check, not a person")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args(argv)
     if a.action == "export":
         for lang in a.langs or load_build():
             print(f"{lang}: {export(lang, force=a.force)}")
     elif a.action == "import":
-        if not a.reviewer or not a.langs:
-            ap.error("import needs the language(s) and --reviewer <code>")
+        if not a.langs:
+            ap.error("import needs the language(s) and --reviewer <code> or --llm <model id>")
         for lang in a.langs:
-            print(f"{lang}: {import_(lang, reviewer=a.reviewer)}")
+            print(f"{lang}: {import_(lang, reviewer=a.reviewer, llm=a.llm)}")
     st = status()
     print(f"{'lang':<9}{'sample':>7}{'reviewed':>9}{'wrong':>6}{'error':>7}  {'95% CI':<13}{'stale':>6}  G2")
     for lang, s in st.items():
         e = "-" if s["error_rate"] is None else f"{s['error_rate']:.0%}"
         ci = "" if s["error_ci"][0] is None else f"{s['error_ci'][0]:.0%}-{s['error_ci'][1]:.0%}"
         print(f"{lang:<9}{s['sample']:>7}{s['reviewed']:>9}{s['wrong']:>6}{e:>7}  {ci:<13}{s['stale']:>6}  "
-              f"{'pass' if s['passes'] else '-'}")
+              f"{'pass' if s['passes'] else '-'}{' (LLM check)' if s['llm_only'] else ''}")
     return 0
 
 
