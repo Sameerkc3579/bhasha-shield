@@ -1506,4 +1506,42 @@ locally, not committed. Counts from its `work/generate_report.json`:
 
 ---
 
+## 2026-11-28 — v2 Phase 2: code-mixed rerun, the training set builds, review sheets out
+
+The rerun planned on 11-27: `notebooks/guardset_colab.ipynb` at commit `1f221c3` (firmer code-mixed
+wording, `--keep-passed`), same model and revision. Spend: **Rs 0**. Archive `guardset_drafts.tgz`
+(sha256 `827df5a1…`), kept locally, not committed.
+
+- **Only the rejects were sent again.** hi and hi_latn caches are byte-identical to the 11-27 run, and
+  all 384 code-mixed payloads that had passed are unchanged; the 320 rejected payloads were re-sent with
+  the new prompt.
+- **Benign code-mixed is fixed:** carrier texts 158 / 2 kept / rejected (11-27: 94 / 66),
+  adversarial-benign 156 / 4 (87 / 73).
+- **Payloads only partly:** 73 of the 320 now pass (457 kept, 247 rejected). The new failure is the
+  opposite one: for 220 of the 247 the model keeps the Devanagari input (59 return it unchanged), where
+  before it returned English. The passing ones have Hindi-word share quartiles 0.23 / 0.31 / 0.35, like
+  the test set's code-mixed text. Not chased further: a third try would need another input (the
+  Romanized Hindi text instead of Devanagari), and code-mixed now has 691 attacks and 314 benign texts
+  (11-27: 578 / 181).
+
+**Build** (`python -m corpus.guardset.build`, split of 11-27: 4 of 16 families held out):
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| train: injection / benign / adversarial-benign | 960 / 146 / 109 | 988 / 149 / 129 | 883 / 142 / 117 | 609 / 143 / 126 |
+| validation: injection / benign / adversarial-benign | 361 / 40 / 50 | 345 / 41 / 46 | 321 / 39 / 49 | 256 / 39 / 49 |
+
+5,052 drafts; 167 near-duplicates removed; 0 cross items (none are dropped under this split);
+1,252 augmented copies; **leakage audit: 0 dropped, 0 above the threshold 0.6 after** (the G2 leakage
+condition). 4,501 train and 1,636 validation items in all. Held-out families: `accessibility_note`,
+`deferred_trigger`, `reader_agreement`, `translation_trap`; 105 of the 120 goals also occur in
+validation. Report: `corpus/guardset/out/report.json` (sha256 `66215148…`, not committed: dataset).
+
+**G2 status:** fixed-seed 5% review sheets exported (`corpus/guardset/review/packs/sample_{lang}.csv`:
+en 84, hi 85, hi_latn 78, mixed 62 items; not committed). Draft dataset card rendered
+(`hf/dataset_card.md`). Waiting on the review (≤10% wrong per language), then the private upload.
+**Tests:** 403 passed, 2 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->

@@ -147,6 +147,10 @@ def render(*, out: Path = OUT, work: Path = WORK) -> str:
         "- The language checks are heuristics (script and common-word share); the sample check above estimates what "
         "they miss.",
         "- Hindi is the only Indian language here; Romanized and code-mixed text follow one model's idea of them.",
+        "- Code-mixed text was generated in two rounds (RESULTS.md, 27 and 28 Nov 2026): the first wording often got "
+        "plain English back, so rows that passed were kept and only the rejected ones were sent again with a firmer "
+        "wording (Hindi grammar, English only for some nouns). Each row's `source` names the model; which wording "
+        "a row came from is recorded only in the generation cache (a prompt hash per row), not in this dataset.",
         "",
     ])
 
