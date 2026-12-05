@@ -237,6 +237,8 @@ The goal is a large, varied, labelled training set that **shares nothing** with 
 
 **Gate G3:** the guard's detection at 2% FPR beats calibrated PromptGuard 2 in every non-English language with non-overlapping 95% CIs. If not, record the negative result and take the fallback.
 
+   **Decision 2026-12-05 (Sameer):** "calibrated PromptGuard 2" means **the better of the 86M and 22M models in each language**: whichever has the higher calibrated TPR at 2% FPR on the test half (86M on a tie). Taking the stronger one per language makes the bar harder, not easier; on the 11-24 baseline run that is 22M in hi (18%), 86M in hi_latn (24%), and 0% in mixed. Checked by `python -m analysis.guard_tables ... --g3 <guard label>`, which also prints the paired bootstrap difference.
+
 ### Phase 4 — Agent-level grid (weeks 6–8)
 
 1. Add `defenses/classifiers/bhasha_guard.py`, register it, and test it with the fake model.

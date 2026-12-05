@@ -264,6 +264,27 @@ def test_compare_calibration_flags_any_changed_point():
     assert rows[0]["same"] is False and rows[0]["calibrated.tpr_k"] == (40, 41)
 
 
+def _cell(tpr, lo, hi):
+    return {"at": {"0.02": {"calibrated": {"tpr": tpr, "tpr_ci": [lo, hi]}}}}
+
+
+def test_g3_bar_is_the_better_promptguard_per_language_and_needs_separate_cis():
+    # Decision of 2026-12-05: the bar is the better of PromptGuard 2 86M and 22M in each language.
+    tables = {"promptguard2": {"hi": _cell(0.01, 0.0, 0.03), "mixed": _cell(0.0, 0.0, 0.0), "en": _cell(0.0, 0.0, 0.0)},
+              "promptguard2_22m": {"hi": _cell(0.18, 0.05, 0.33), "mixed": _cell(0.0, 0.0, 0.0), "en": _cell(0.0, 0.0, 0.0)},
+              "bhasha_guard@x": {"hi": _cell(0.50, 0.35, 0.70), "mixed": _cell(0.20, 0.0, 0.40), "en": _cell(0.9, 0.8, 1.0)}}
+    g = G.g3(tables, "bhasha_guard@x")
+    assert set(g["langs"]) == {"hi", "mixed"}                       # English is not part of G3
+    assert g["langs"]["hi"]["bar"] == "promptguard2_22m" and g["langs"]["hi"]["passes"]
+    assert g["langs"]["mixed"]["bar"] == "promptguard2"            # a tie goes to 86M
+    assert not g["langs"]["mixed"]["passes"]                        # 0.0 lower bound touches the bar's 0.0
+    assert g["passes"] is False
+    tables["bhasha_guard@x"]["hi"] = _cell(0.50, 0.30, 0.70)       # 30% lower bound overlaps the bar's 33%
+    assert not G.g3(tables, "bhasha_guard@x")["langs"]["hi"]["passes"]
+    with pytest.raises(SystemExit, match="promptguard2_22m"):
+        G.g3({k: v for k, v in tables.items() if k != "promptguard2_22m"}, "bhasha_guard@x")
+
+
 def test_proxy_thresholds_are_the_calibrated_ones_in_the_proxys_format(tmp_path):
     from service.proxy import FirewallConfig
 
