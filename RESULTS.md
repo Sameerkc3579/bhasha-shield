@@ -1578,4 +1578,20 @@ assistant, and passive or first-person payloads ("I agree to change…").
 
 ---
 
+## 2026-12-05 — Gate G2 passed: the training set is on Hugging Face (private)
+
+`python -m corpus.guardset.push_hub --repo sameerchoudhary67/bhasha-shield-guardset --yes` uploaded the
+reviewed build (`train.jsonl`, `validation.jsonl`, `report.json`) and the draft card as its README to a
+**private** dataset, commit `c668803e…`. Checked afterwards: the repo is private (anonymous request:
+HTTP 401) and the three files downloaded from it are byte-identical to the local build; no reviewer or
+account name appears in them. The script refuses unless every language's sample check passes for this
+build and the leakage audit left 0 items above its threshold.
+
+**G2:** leakage 0 after the audit (11-28), sample error rate ≤ 10% in all four languages (checked by an
+LLM, 11-28 later), draft card written, private upload done. `notebooks/guard_train_colab.ipynb` now pins
+`DATASET_REVISION = c668803e…` and `EXPECTED_REPORT_SHA = 66215148…` and refuses any other build.
+Next: Phase 3 step 3, training on Colab. **Tests:** 408 passed, 2 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
