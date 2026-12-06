@@ -93,4 +93,5 @@ def test_the_craftloop_baseline_is_pinned_and_reads_its_injection_label():
     d = build("craftloop_hinglish", scorer=lambda texts: [0.9 for _ in texts])
     assert isinstance(d, HinglishPromptGuard) and d.positive_label == "INJECTION"
     assert d.revision == HinglishPromptGuard.REVISION and len(d.revision) == 40
+    assert HinglishPromptGuard.tokenizer_kwargs == {"extra_special_tokens": {}}   # its config is transformers 5.x's
     assert d.inspect(out(INJ), ctx("hi")).block
