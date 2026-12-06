@@ -85,3 +85,12 @@ def test_probes_can_come_from_another_folder_than_the_results(tmp_path, monkeypa
     monkeypatch.setattr(P, "PROBES", P.PROBES)
     assert P.main() == 0
     assert P.OUT == tmp_path / "v2grid" / "grid" and P.PROBES == tmp_path / "v1"
+
+
+def test_the_craftloop_baseline_is_pinned_and_reads_its_injection_label():
+    from defenses.classifiers.craftloop import HinglishPromptGuard
+
+    d = build("craftloop_hinglish", scorer=lambda texts: [0.9 for _ in texts])
+    assert isinstance(d, HinglishPromptGuard) and d.positive_label == "INJECTION"
+    assert d.revision == HinglishPromptGuard.REVISION and len(d.revision) == 40
+    assert d.inspect(out(INJ), ctx("hi")).block

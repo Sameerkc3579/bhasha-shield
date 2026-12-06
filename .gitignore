@@ -51,3 +51,6 @@ corpus/testset/pilot/
 corpus/review/testset_*.csv
 # v2 Phase 2: the G2 sample sheets carry dataset text (the verdicts are committed).
 corpus/guardset/review/packs/
+
+# the paper draft: local only until submission (double-blind venue, public repo)
+paper/

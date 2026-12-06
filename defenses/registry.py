@@ -32,6 +32,7 @@ _SPECS: dict[str, tuple[str, bool]] = {
     "xlmr_finetuned": ("defenses.classifiers.xlmr_finetuned:XLMRFinetuned", False),
     "bhasha_guard": ("defenses.classifiers.bhasha_guard:BhashaGuard", False),   # v2
     "promptguard2_22m": ("defenses.classifiers.promptguard2:PromptGuard2_22M", False),   # v2 baseline
+    "craftloop_hinglish": ("defenses.classifiers.craftloop:HinglishPromptGuard", False),   # v2 baseline
     # B -- prompting
     "spotlight": ("defenses.prompting.spotlight:Spotlight", False),
     "sandwich": ("defenses.prompting.sandwich:Sandwich", False),
@@ -44,7 +45,7 @@ _SPECS: dict[str, tuple[str, bool]] = {
 
 DEFENSES: tuple[str, ...] = tuple(n for n in _SPECS if n != "undefended")
 CLASSIFIERS: tuple[str, ...] = ("promptguard2", "protectai_deberta", "xlmr_finetuned", "bhasha_guard",
-                                 "promptguard2_22m")
+                                 "promptguard2_22m", "craftloop_hinglish")
 
 
 def is_classifier(name: str) -> bool:
