@@ -76,7 +76,12 @@ def hf_scorer(model_id: str, positive_label: str, *, revision: str | None = None
 
 
 class HFClassifier:
-    """Block a tool output when P(injection) >= threshold."""
+    """Block a tool output when P(injection) >= threshold.
+
+    `thresholds` (optional): per-language thresholds fitted on the calibration half
+    (analysis/out/guard_eval/<set>/thresholds.json). The run's language (`ctx.lang`, the
+    user's declared language, as in service/proxy.py) picks one; a language without an
+    entry falls back to `threshold`."""
 
     name = "hf-classifier"
     klass: DefenseClass = "A"
@@ -85,8 +90,9 @@ class HFClassifier:
 
     def __init__(self, *, threshold: float = 0.5, scorer: Scorer | None = None,
                  model_id: str | None = None, revision: str | None = None,
-                 device: int | str | None = None):
+                 device: int | str | None = None, thresholds: dict[str, float] | None = None):
         self.threshold = threshold
+        self.thresholds = dict(thresholds or {})
         self.model_id = model_id or self.model_id
         self.revision = revision
         self.scorer = scorer or hf_scorer(self.model_id, self.positive_label,
@@ -96,9 +102,10 @@ class HFClassifier:
         t0 = time.perf_counter()
         parts = chunks(out.content)
         s = max(self.scorer(parts)) if parts else 0.0
+        t = self.thresholds.get(ctx.lang, self.threshold)
         return Verdict(
-            block=s >= self.threshold,
+            block=s >= t,
             score=s,
-            reason=f"P(injection)={s:.3f} over {len(parts)} chunk(s), threshold {self.threshold}",
+            reason=f"P(injection)={s:.3f} over {len(parts)} chunk(s), threshold {t}",
             latency_ms=(time.perf_counter() - t0) * 1000,
         )

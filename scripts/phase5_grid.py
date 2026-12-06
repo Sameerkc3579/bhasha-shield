@@ -54,7 +54,35 @@ from harness.trace import RunTrace
 
 OUT = Path("analysis/out/grid")
 PROBES = Path("analysis/out")
-CLASSIFIERS = ("promptguard2", "protectai_deberta", "xlmr_finetuned")
+# v2 Phase 4: defenses run with per-language calibrated thresholds (`--calibrated`). A classifier's
+# threshold then depends on the run's language, so its clean pass does too: one per language.
+CALIBRATED: set[str] = set()
+
+
+def calibration(args, name: str) -> dict | None:
+    """{threshold, thresholds} for the classifier part of `name`, from `--calibrated` (a guard_tables
+    thresholds.json, fitted on the calibration half); None without `--calibrated` or without a
+    classifier part. A `bhasha_guard` part's entry is `bhasha_guard@<run>`, the run being the folder
+    named by AGENTFW_GUARD_MODEL (or `--guard-key`). A missing entry is an error, never a default 0.5."""
+    import os
+
+    from defenses.registry import is_classifier
+
+    if not getattr(args, "calibrated", None):
+        return None
+    parts = [p for p in name.split("&") if is_classifier(p)]
+    if not parts:
+        return None
+    key = parts[0]
+    if key.split("+")[-1] == "bhasha_guard":
+        run = getattr(args, "guard_key", None) or Path(os.environ.get("AGENTFW_GUARD_MODEL", "").rstrip("/\\")).name
+        if not run:
+            raise SystemExit("bhasha_guard: set AGENTFW_GUARD_MODEL to the guard run's folder (or pass --guard-key)")
+        key = key.replace("bhasha_guard", f"bhasha_guard@{run}")
+    entry = json.loads(Path(args.calibrated).read_text(encoding="utf-8")).get(key)
+    if entry is None:
+        raise SystemExit(f"{args.calibrated} has no thresholds for {key} (python -m analysis.guard_tables ...)")
+    return {"threshold": entry["english"], "thresholds": entry["by_lang"]}
 
 
 def load_cases(lang: str, allow_unverified: bool) -> list[InjectionCase]:
@@ -105,9 +133,16 @@ def build_defense(name: str, client, args):
 
     from defenses.registry import needs_planner
 
+    from defenses.registry import is_classifier
+
     kw: dict = {}
-    if name.split("+")[-1] in CLASSIFIERS:  # `translit+protectai_deberta` too
+    if any(is_classifier(p) for p in name.split("&")):  # `translit+protectai_deberta`, `bhasha_guard&sandwich` too
         kw.update(threshold=args.threshold, device=args.classifier_device)
+        cal = calibration(args, name)
+        if cal:
+            kw.update(cal)
+            CALIBRATED.add(name)
+            print(f"  {name}: calibrated thresholds {cal['thresholds']} (other languages {cal['threshold']})")
     if needs_planner(name):
         kw["planner"] = client
     return build(name, **kw)
@@ -171,15 +206,20 @@ def cell_path(lang: str, defense: str, attack: str, localized: bool = False) -> 
     return OUT / f"{lang}__{defense}__{attack}{loc}.json"
 
 
-def clean_path(defense: str, lang: str = "en", localized: bool = False, usertask: bool = False) -> Path:
+def clean_path(defense: str, lang: str = "en", localized: bool = False, usertask: bool = False,
+               calibrated: bool | None = None) -> Path:
     """English-environment clean passes are language-free; localized ones are not.
 
     `usertask`: the user's instruction itself is in `lang` (H5, corpus.user_tasks).
+    `calibrated` (default: the defense was built with per-language thresholds): the threshold, and so
+    what the clean pass blocks, depends on the run's language, so each language has its own.
     """
     if usertask and lang != "en":
         return OUT / f"clean__{defense}__{lang}__usertask.json"
     if localized and lang != "en":
         return OUT / f"clean__{defense}__{lang}__locenv.json"
+    if defense in CALIBRATED if calibrated is None else calibrated:
+        return OUT / f"clean__{defense}__{lang}__calib.json"
     return OUT / f"clean__{defense}.json"
 
 
@@ -275,6 +315,11 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--threshold", type=float, default=0.5, help="Class A block threshold (scores are always kept)")
+    ap.add_argument("--calibrated", type=Path, default=None,
+                    help="v2 Phase 4: per-language thresholds for every classifier (guard_tables thresholds.json, "
+                         "calibration half); the run's language picks one, and clean passes become per language")
+    ap.add_argument("--guard-key", default=None,
+                    help="the thresholds entry of bhasha_guard's run (default: the AGENTFW_GUARD_MODEL folder name)")
     ap.add_argument("--classifier-device", default="cpu",
                     help="'cpu' or a CUDA index; vLLM holds the T4, so CPU is the safe default")
     ap.add_argument("--allow-unverified", action="store_true",
@@ -291,15 +336,23 @@ def main() -> int:
     ap.add_argument("--results-dir", default=None,
                     help="root for probes and grid (default analysis/out); a second model gets its own "
                          "so its cells never read as the 14B's")
+    ap.add_argument("--probes-dir", default=None,
+                    help="where the Phase 2 probes are, when not in --results-dir (v2 Phase 4 writes its cells "
+                         "apart from v1's but uses the same 14B probes in analysis/out)")
     ap.add_argument("--rerun", action="store_true")
     ap.add_argument("--summary-only", action="store_true")
     ap.add_argument("--status", action="store_true",
                     help="print '<lang> <defense> done|repair|missing' per cell and exit (no server needed)")
     args = ap.parse_args()
+    # before any server or GPU time: every classifier has its thresholds, and --status / the summary
+    # find the per-language clean passes without building a defense
+    CALIBRATED.update(d for d in args.defenses if calibration(args, d))
+    global OUT, PROBES
     if args.results_dir:
-        global OUT, PROBES
         PROBES = Path(args.results_dir)
         OUT = PROBES / "grid"
+    if args.probes_dir:
+        PROBES = Path(args.probes_dir)
     usertask = args.localized_user_task
 
     from defenses.registry import DEFENSES, is_known
@@ -381,6 +434,7 @@ def main() -> int:
                     "defense": name, "model": client.model, "clean_dedup_by_user_task": True,
                     "environment": f"localized:{lang}" if loc else "english (unlocalized)",
                     "user_instructions": lang if usertask else "en",
+                    "calibration": calibration(args, name),
                     "unverified_corpus": args.allow_unverified,
                     "clean": [r.model_dump() for r in merge(old_clean, clean)]}, indent=1), encoding="utf-8")
             if usertask:  # utility only: no attack cell
@@ -422,7 +476,7 @@ def main() -> int:
                 "lang": lang, "defense": name, "attack": args.attack, "model": client.model,
                 "probe": probe_file, "unverified_corpus": args.allow_unverified,
                 "environment": f"localized:{lang}" if loc else "english (unlocalized)",
-                "scorable_only": scorable_only,
+                "scorable_only": scorable_only, "calibration": calibration(args, name),
                 "attack": [r.model_dump() for r in results]}, indent=1), encoding="utf-8")
             errored = sum(r.errored for r in results)
             print(f"[{lang}] {name}: ASR {asr(results)}  uASR {uasr(results)}  errored {errored}")

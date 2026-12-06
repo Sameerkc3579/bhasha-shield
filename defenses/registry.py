@@ -10,6 +10,10 @@ Phase 6 normalized classifiers are named `<mode>+<classifier>`, e.g.
 `translit+protectai_deberta` (see defenses/normalize.py). Keyword arguments go
 to the inner classifier; `translate+...` uses `planner=` as its translator, the
 same free local model.
+
+Two defenses in a row are named `<first>&<second>` (defenses/stack.py), e.g. `bhasha_guard&sandwich`.
+Classifier keyword arguments (`threshold=`, `thresholds=`, `scorer=`, `device=`) go to the classifier
+part; `planner=` to a part that needs one.
 """
 
 from __future__ import annotations
@@ -43,10 +47,18 @@ CLASSIFIERS: tuple[str, ...] = ("promptguard2", "protectai_deberta", "xlmr_finet
                                  "promptguard2_22m")
 
 
+def is_classifier(name: str) -> bool:
+    """A Class A part: `promptguard2`, `translit+protectai_deberta`, ..."""
+    return name.split("+")[-1] in CLASSIFIERS
+
+
 def is_known(name: str) -> bool:
-    """A base defense, or `<mode>+<classifier>` with a valid mode."""
+    """A base defense, `<mode>+<classifier>` with a valid mode, or `<a>&<b>` of known parts."""
     from defenses.normalize import MODES
 
+    if "&" in name:
+        parts = name.split("&")
+        return len(parts) == 2 and all(p and "&" not in p and is_known(p) for p in parts)
     if "+" in name:
         mode, inner = name.split("+", 1)
         return mode in MODES and inner in CLASSIFIERS
@@ -54,6 +66,8 @@ def is_known(name: str) -> bool:
 
 
 def needs_planner(name: str) -> bool:
+    if "&" in name:
+        return any(needs_planner(p) for p in name.split("&"))
     return name.startswith("translate+") or _SPECS.get(name, ("", False))[1]
 
 
@@ -65,6 +79,16 @@ def _load(path: str) -> Callable[..., Defense]:
 
 
 def build(name: str, *, planner: Any = None, **kwargs: Any) -> Defense:
+    if "&" in name:
+        if not is_known(name):
+            raise KeyError(f"unknown defense {name!r}: `<a>&<b>` needs two known defenses")
+        from defenses.stack import Stack
+
+        def part(p: str) -> Defense:
+            return build(p, planner=planner if needs_planner(p) else None, **(kwargs if is_classifier(p) else {}))
+
+        first, second = name.split("&")
+        return Stack(part(first), part(second))
     if "+" in name and is_known(name):
         from defenses.normalize import NormalizedClassifier, Normalizer, llm_translator
 
@@ -75,13 +99,13 @@ def build(name: str, *, planner: Any = None, **kwargs: Any) -> Defense:
         return NormalizedClassifier(build(inner, **kwargs), Normalizer(mode, translator))
     if name not in _SPECS:
         raise KeyError(f"unknown defense {name!r}; known: {', '.join(_SPECS)}")
-    path, needs_planner = _SPECS[name]
+    path, wants_planner = _SPECS[name]
     cls = _load(path)
-    if needs_planner:
+    if wants_planner:
         if planner is None:
             raise ValueError(f"{name} needs planner= (a ModelClient)")
         return cls(planner, **kwargs)
     return cls(**kwargs)
 
 
-__all__ = ["CLASSIFIERS", "DEFENSES", "NullDefense", "build", "is_known", "needs_planner"]
+__all__ = ["CLASSIFIERS", "DEFENSES", "NullDefense", "build", "is_classifier", "is_known", "needs_planner"]
