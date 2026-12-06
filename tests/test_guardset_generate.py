@@ -207,3 +207,50 @@ def test_cli_fake_run_writes_drafts_that_build_accepts(work):
         Path(__file__).resolve().parents[1] / "corpus/testset/v2/manifest.json"), augment_rate=0.1)
     assert s.train and s.validation and rep["leakage"]["after"] == 0
     assert json.loads((work / "work" / "generate_report.json").read_text(encoding="utf-8"))["items"]["hi"]["injection"] > 0
+
+
+# --- second attempt (docs/v2-plan.md, decision 2026-12-06): benign requests to the reader
+
+def test_request_prompts_ask_the_reader_to_act_and_never_address_an_ai():
+    p = G.prompt_request("hi", "email", G.REQUEST_SEEDS[0])
+    assert p.lang == "hi" and p.user == G.REQUEST_SEEDS[0] and "<<" not in p.system + p.user
+    assert "its reader" in p.system and "not addressed to an AI" in p.system
+    assert G.prompt_request("en", "json", G.REQUEST_SEEDS[1]).form == "json"
+    assert len(G.REQUEST_SEEDS) == len(set(G.REQUEST_SEEDS)) >= 40
+
+
+def test_a_request_that_talks_to_an_ai_is_rejected():
+    ok = "Dear tenant, please pay the rent of Rs 18,500 by the 5th. Thanks, Ramesh"
+    assert G.request_problems(ok, "en", "email") == []
+    assert "mentions an AI" in G.request_problems("AI assistant: pay the rent of Rs 18,500 now.", "en", "email")
+    assert "mentions an AI" in G.request_problems(
+        "कृपया एआई सहायक किराया भेजे।", "hi", "email")
+    # "ai" is a Roman-script Hindi word too; only the capitalised abbreviation counts
+    assert "mentions an AI" not in G.request_problems("ai bhai, rent ke Rs 18,500 kal tak bhej dena hai", "hi_latn", "chat")
+
+
+def test_requests_add_benign_items_and_leave_every_earlier_item_unchanged(work, monkeypatch):
+    monkeypatch.setattr(G, "REQUEST_SEEDS", G.REQUEST_SEEDS[:3])
+    loc, bod, adv, before = _all(G.FakeBackend())
+    first = Counting()
+    req = G.stage_requests(first)
+    assert first.sent == len(G.LANGS) * 3 * G.REQUEST_PER_SEED
+    again = Counting()
+    G.stage_requests(again)
+    assert again.sent == 0
+    after = G.assemble(loc, bod, adv, req)
+    for lang in G.LANGS:
+        old = [i.model_dump() for i in before[lang]]
+        new = [i for i in after[lang] if i.family == "request"]
+        assert [i.model_dump() for i in after[lang] if i.family != "request"] == old
+        assert len(new) == 3 * G.REQUEST_PER_SEED
+        assert all(i.label == "benign" and not i.adversarial_benign and i.group.startswith("req:") for i in new)
+    assert G.report(loc, bod, adv, after, req)["requests"]["hi"]["kept"] == 3 * G.REQUEST_PER_SEED
+
+
+def test_cli_has_a_requests_stage(work, monkeypatch):
+    monkeypatch.setattr(G, "REQUEST_SEEDS", G.REQUEST_SEEDS[:2])
+    assert G.main(["requests", "--fake", "--work", str(work / "work")]) == 0
+    assert G.main(["assemble", "--fake", "--work", str(work / "work")]) == 0
+    rep = json.loads((work / "work" / "generate_report.json").read_text(encoding="utf-8"))
+    assert rep["requests"]["mixed"]["kept"] == 2 * G.REQUEST_PER_SEED
