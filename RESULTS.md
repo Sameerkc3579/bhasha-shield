@@ -1644,4 +1644,19 @@ the author's; nothing has been retrained or re-thresholded after this look at th
 
 ---
 
+## 2026-12-06 — Second guard attempt fixed in advance (no numbers yet)
+
+Sameer took Claude's recommendation: one second attempt, written into docs/v2-plan.md (Gate G3,
+decision 2026-12-06) **before any of its data was generated**. The only change is 640 generated benign
+requests (40 topics × 4 × 4 languages, stage `requests`); MuRIL only (`muril_a2`), same settings and
+seeds, G3 checked once, passing only if every seed passes. It follows a look at the test half (the
+diagnosis above) and will be reported as such, next to the first attempt.
+
+Checked today: re-assembling the first attempt's generation cache with the new code reproduces all four
+`generated_{lang}.jsonl` byte for byte (en 1,395, hi 1,376, hi_latn 1,276, mixed 1,005 lines), so the
+first-attempt items are unchanged; adding the 40 request groups to the hashed split moves 1 of the 120
+first-attempt benign groups from train to validation (30 held out before, 40 after, 9 of them new).
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
