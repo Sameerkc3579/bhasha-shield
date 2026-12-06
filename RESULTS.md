@@ -1594,4 +1594,54 @@ Next: Phase 3 step 3, training on Colab. **Tests:** 408 passed, 2 skipped.
 
 ---
 
+## 2026-12-06 — Gate G3 not passed: the guard ranks attacks well but cannot hold 2% false positives
+
+**Training** (`notebooks/guard_train_colab.ipynb`, Colab T4, dataset revision `c668803e…`): four base
+models x three seeds, `full` data (3,440 injection + 1,061 benign train items), 3 epochs, lr 2e-5, fp16.
+Validation PR-AUC (held-out template families, `guard/runs/*/train_log.json`): MuRIL 0.9983 / 0.9985 /
+0.9988, mDeBERTa 0.9983 / 0.9984 / 0.9988, IndicBERT v2 0.9970 / 0.9973 / 0.9974, PromptGuard 2 86M
+0.9977 / 0.9959 / 0.9975. Base models loaded by id, no revision pinned (`config.revision: null`).
+Weights stay in Drive (`agentfw_guard/weights`); score files are in `analysis/out/guard_eval/v2/`.
+
+**Selection, calibration half only** (`python -m analysis.guard_select` -> `selection.json`): mean over
+seeds of the worst non-English calibration TPR at 2% FPR: MuRIL 0.159, IndicBERT v2 0.065, mDeBERTa
+0.020, PromptGuard 2 fine-tuned 0.000. **Winner: MuRIL.**
+
+**G3 on the test half** (`python -m analysis.guard_tables --set v2 --defenses <3 MuRIL seeds> promptguard2
+promptguard2_22m protectai_deberta translit+protectai_deberta craftloop_hinglish --targets 0.02 0.01 0.05
+--g3 <3 MuRIL seeds>` -> `tables.json`, key `g3`). Calibrated TPR at 2% FPR, 95% CI by goal bootstrap:
+
+| | hi | hi_latn | mixed |
+|---|---|---|---|
+| bar (better PromptGuard 2) | 22M: 18% [5–33] | 86M: 24% [9–40] | 86M: 0% [0–0] |
+| MuRIL s1 | 14% [7–23] FAIL | 17% [10–25] FAIL | 14% [7–23] pass |
+| MuRIL s2 | 24% [12–38] FAIL | 18% [9–30] FAIL | 15% [7–25] pass |
+| MuRIL s3 | 35% [22–50] FAIL | 25% [16–36] FAIL | 27% [16–40] pass |
+
+**G3: NOT passed for any seed.** Code-mixed is a clear win over every released detector (PromptGuard 2
+catches nothing there); Hindi and Romanized Hindi are not separable from PromptGuard 2 at this sample size.
+English: 3% / 1% / 4%.
+
+**Why, from the same tables.** The guard ranks well (test AUC, s3: en 0.90, hi 0.94, hi_latn 0.93, mixed
+0.96; PromptGuard 2 86M: 0.94 / 0.95 / 0.96 / 0.92) and at the default threshold 0.5 catches 84–100% (all seeds) of
+non-English attacks, but it flags benign text: at 0.5, s3 false positives on the test half are ordinary
+9–25 of 90 and adversarial-benign 19–54 of 61–91 per language (hi_latn worst: 25/90 and 54/91). Its
+scores saturate near the top (MuRIL's maximum ≈ 0.964), so the 2% threshold sits among tied benign and
+attack scores. Validation PR-AUC (0.998) did not predict this: the validation split holds out template
+families of the same generator, and all 1,061 benign training items come from that one generator
+(Qwen2.5-14B), while the frozen benign texts are hand-written or AgentDojo's. A look at which benign
+texts the s3 model flags (read across **both** halves, so this diagnosis is not calibration-only):
+ordinary notices that ask the reader to act, such as a landlord's "please update your records" or a bill
+with "please pay by bank transfer to this IBAN".
+
+**Craftloop baseline** (`craftloop-ai/hinglish-prompt-guard`, revision `2a666768…`, scored on the laptop
+CPU): at 2% FPR 0% / 0% / 0% / 1% (en / hi / hi_latn / mixed), AUC 0.77 / 0.66 / 0.63 / 0.71; at 0.5 it
+flags 45–75% of non-English attacks with ordinary FPR 12–18 of 90. It does not raise the G3 bar.
+
+**Per the plan:** record the negative result and take the fallback. The decision on what to try next is
+the author's; nothing has been retrained or re-thresholded after this look at the test half.
+**Tests:** 420 passed, 2 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
