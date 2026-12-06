@@ -6,6 +6,7 @@ No model runs here: the classifier is a keyword scorer behind the real defense w
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -283,6 +284,26 @@ def test_g3_bar_is_the_better_promptguard_per_language_and_needs_separate_cis():
     assert not G.g3(tables, "bhasha_guard@x")["langs"]["hi"]["passes"]
     with pytest.raises(SystemExit, match="promptguard2_22m"):
         G.g3({k: v for k, v in tables.items() if k != "promptguard2_22m"}, "bhasha_guard@x")
+
+
+def test_g3_takes_several_guard_runs_and_saves_each_verdict(tmp_path, monkeypatch):
+    # One run per seed: every seed's verdict lands in the same tables.json, so RESULTS can cite one file.
+    def cell(tpr, lo, hi):
+        return {"at": {"0.02": {"calibrated": {"tpr": tpr, "tpr_ci": [lo, hi], "threshold": 0.9}}}}
+    canned = {"promptguard2": cell(0.0, 0.0, 0.0), "promptguard2_22m": cell(0.18, 0.05, 0.33),
+              "bhasha_guard@m__full__s1": cell(0.50, 0.35, 0.70), "bhasha_guard@m__full__s2": cell(0.20, 0.10, 0.30)}
+    monkeypatch.setattr(G, "OUT", tmp_path)
+    monkeypatch.setattr(G, "load", lambda s, lang, name: [{"name": name}])
+    monkeypatch.setattr(G, "table", lambda by_lang, targets: {"hi": canned[by_lang["hi"][0]["name"]]})
+    monkeypatch.setattr(G, "markdown", lambda *a: "")
+    monkeypatch.setattr(sys, "argv", ["guard_tables", "--set", "v2", "--langs", "hi", "--targets", "0.02",
+                                      "--defenses", "bhasha_guard@m__full__s1", "bhasha_guard@m__full__s2",
+                                      "promptguard2", "promptguard2_22m",
+                                      "--g3", "bhasha_guard@m__full__s1", "bhasha_guard@m__full__s2"])
+    assert G.main() == 0
+    saved = json.loads((tmp_path / "v2" / "tables.json").read_text(encoding="utf-8"))["g3"]
+    assert saved["bhasha_guard@m__full__s1"]["passes"] is True
+    assert saved["bhasha_guard@m__full__s2"]["passes"] is False
 
 
 def test_proxy_thresholds_are_the_calibrated_ones_in_the_proxys_format(tmp_path):
