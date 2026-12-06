@@ -1,0 +1,4 @@
+# The second attempt (docs/v2-plan.md, decision 2026-12-06): MuRIL, the calibration-half winner of the first,
+# retrained on the training set with the benign requests added. Same settings; a new name keeps its runs apart.
+name: muril_a2
+base_model: google/muril-base-cased
