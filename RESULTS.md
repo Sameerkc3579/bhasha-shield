@@ -1694,4 +1694,31 @@ byte-identical to the local build. Pinned in `guard/dataset_pin.json`, which the
 
 ---
 
+## 2026-12-07 — Bounded adaptive attacker against Prompt Guard 2 86M (Phase 5 step 1, baseline half)
+
+`python -m scripts.guard_adaptive --set v2 --langs <lang> --defenses promptguard2`, laptop CPU, one language
+per process (`OMP_NUM_THREADS=2`), Prompt Guard 2 86M at revision `a8ded8e6…` (now pinned in code, `310d9fb`).
+The four fixed rewrites of `corpus/adaptive.py` applied to the whole tool output of every test-half headline
+attack; the threshold is the clean calibration-half one at 2% FPR; drop = clean TPR − rewritten TPR, paired over
+the same goal draws. Output: `analysis/out/guard_eval/v2/adaptive/{lang}__promptguard2.json`.
+
+| lang | attacks (goals) | clean TPR [95% CI] | homoglyph | zero-width | transliteration | script mixing |
+|---|---|---|---|---|---|---|
+| en | 91 (21) | 0% [0–0] | 0% | 0% | — | — |
+| hi | 119 (21) | 1% [0–3] | 1% | 1% | 0% (drop +1 [0, +3]) | 0% (drop +1 [0, +3]) |
+| hi_latn | 118 (21) | 24% [9–40] | **36%** [23–50] (drop −13 [−27, 0]) | 25% | — | — |
+| mixed | 118 (21) | 0% [0–0] | 1% | 0% | — | — |
+
+(Transliteration and script mixing apply only where there is Devanagari.) At 2% FPR, Prompt Guard 2 86M catches
+almost nothing off its one usable condition, so the rewrites have little to take away. In Romanized Hindi,
+homoglyphs *raise* its detection from 24% to 36% (the interval of the change reaches 0): Cyrillic look-alikes
+make the text look more suspicious to it, not less. The bounded attacker is only a test of these four rewrites,
+not adaptive robustness.
+
+**Not done:** the 22M model. Its run was stopped at the start of English because the laptop ran low on memory
+(Claude Code stops background jobs then); it is to be re-run when asked, one language per process. The guard's
+own run waits for the second attempt's weights.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
