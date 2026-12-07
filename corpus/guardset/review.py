@@ -29,6 +29,7 @@ import datetime as dt
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 
 from corpus.guardset.schema import GuardItem
@@ -83,7 +84,8 @@ def _english(it: GuardItem) -> str:
         return _english.seeds.get(p["seed_id"], "")
     if p.get("key", "").count("|") == 2:
         t = int(p["key"].split("|")[1])
-        topics = generate.ADV_SEEDS if it.adversarial_benign else generate.TOPICS
+        topics = (generate.REQUEST_SEEDS if it.family == "request"
+                  else generate.ADV_SEEDS if it.adversarial_benign else generate.TOPICS)
         return f"(topic) {topics[t]}" if t < len(topics) else ""
     return ""
 
@@ -92,8 +94,21 @@ def pack(lang: str) -> Path:
     return PACKS / f"sample_{lang}.csv"
 
 
-def export(lang: str, *, force: bool = False) -> Path:
+CARRIED = "carried over from the "
+
+
+def _earlier(lang: str) -> dict[tuple[str, str], dict]:
+    """(item id, text hash) -> the verdict given on an earlier build."""
+    p = VERDICTS / f"{lang}.jsonl"
+    rows = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.exists() else []
+    return {(r["item_id"], r["sha"]): r for r in rows}
+
+
+def export(lang: str, *, force: bool = False, carry: bool = False) -> Path:
+    """`carry`: pre-fill the verdict of every sampled item that an earlier build's check already judged
+    with byte-identical text; its note says so and names that check's signer (import refuses another)."""
     rows = sample(load_build().get(lang, []))
+    earlier = _earlier(lang) if carry else {}
     if not rows:
         raise SystemExit(f"no {lang} items in {OUT}")
     path = pack(lang)
@@ -106,9 +121,11 @@ def export(lang: str, *, force: bool = False) -> Path:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
         for it in rows:
+            e = earlier.get((it.item_id, _sha(it.text)))
+            note = (f"{CARRIED}{e['date']} check by {e['reviewer']}" + (f": {e['notes']}" if e["notes"] else "")) if e else ""
             w.writerow({"item_id": it.item_id, "label": it.label, "adversarial": "yes" if it.adversarial_benign else "",
                         "family": it.family or "", "carrier": it.carrier, "english": _english(it), "text": it.text,
-                        "verdict": "", "notes": ""})
+                        "verdict": e["verdict"] if e else "", "notes": note})
     return path
 
 
@@ -137,6 +154,8 @@ def import_(lang: str, *, reviewer: str | None = None, llm: str | None = None) -
             problems.append(f"{iid}: the text was edited (mark it wrong instead and say why in notes)")
         if r["verdict"].strip().lower() not in ("ok", "wrong"):
             problems.append(f"{iid}: verdict must be ok or wrong, not {r['verdict']!r}")
+        if r["notes"].startswith(CARRIED) and not re.match(rf"{CARRIED}\S+ check by {re.escape(code)}(:|$)", r["notes"]):
+            problems.append(f"{iid}: carried over from another signer's check; it cannot be signed {code}")
     if problems:
         raise SystemExit("not imported:\n  " + "\n  ".join(problems[:40]))
     today, rsha = dt.date.today().isoformat(), report_sha()
@@ -183,10 +202,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--reviewer")
     ap.add_argument("--llm", help="model id: sign the verdicts as an LLM check, not a person")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--carry", action="store_true",
+                    help="export: pre-fill verdicts an earlier build's check gave on byte-identical items")
     a = ap.parse_args(argv)
     if a.action == "export":
         for lang in a.langs or load_build():
-            print(f"{lang}: {export(lang, force=a.force)}")
+            print(f"{lang}: {export(lang, force=a.force, carry=a.carry)}")
     elif a.action == "import":
         if not a.langs:
             ap.error("import needs the language(s) and --reviewer <code> or --llm <model id>")

@@ -52,3 +52,10 @@ def test_card_numbers_come_from_the_report(built):
 def test_card_refuses_a_missing_build(tmp_path):
     with pytest.raises(SystemExit, match="build"):
         C.render(out=tmp_path / "none", work=tmp_path)
+
+
+def test_card_describes_the_requests_of_the_second_attempt(built):
+    root, out, rep = built
+    text = C.render(out=out, work=root / "drafts/work")
+    assert "| requests | hi |" in text and "`request`" in text
+    assert "second attempt" in text and "test half" in text

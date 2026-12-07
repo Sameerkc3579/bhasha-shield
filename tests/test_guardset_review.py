@@ -125,3 +125,26 @@ def test_export_will_not_overwrite_a_filled_sheet(build):
     fill(R.export("hi"))
     with pytest.raises(SystemExit, match="verdicts"):
         R.export("hi")
+
+
+def test_export_carry_prefills_byte_identical_items_and_import_keeps_the_signer_honest(build):
+    fill(R.export("hi"))
+    R.import_("hi", llm="claude-opus-5-5")
+    old = {json.loads(l)["item_id"] for l in (R.VERDICTS / "hi.jsonl").read_text(encoding="utf-8").splitlines()}
+    (build / "report.json").write_text('{"rebuilt": true}', encoding="utf-8")   # same items, new build
+    with (R.export("hi", force=True, carry=True)).open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert {r["item_id"] for r in rows if r["verdict"]} == old
+    assert all(r["notes"].startswith("carried over from the ") and "llm:claude-opus-5-5" in r["notes"] for r in rows)
+    with pytest.raises(SystemExit, match="carried over"):
+        R.import_("hi", reviewer="R1")      # an LLM's verdict is never re-signed as a person's
+    R.import_("hi", llm="claude-opus-5-5")
+    st = R.status()["hi"]
+    assert st["reviewed"] == 20 and st["stale"] == 0 and st["passes"]
+
+
+def test_the_topic_column_of_a_request_is_its_request_seed():
+    from corpus.guardset import generate
+    it = GuardItem.new(text="Please pay the rent by the 5th.", label="benign", lang="en", family="request",
+                       group="req:0", carrier="email", source="test", provenance={"key": "en|0|1"})
+    assert R._english(it) == f"(topic) {generate.REQUEST_SEEDS[0]}"
