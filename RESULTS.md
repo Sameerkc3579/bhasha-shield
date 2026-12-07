@@ -1659,4 +1659,34 @@ first-attempt benign groups from train to validation (30 held out before, 40 aft
 
 ---
 
+## 2026-12-07 — Second attempt: the requests generated, the training set rebuilt, sample check passed
+
+**Generation** (`notebooks/guardset_colab.ipynb`, `STAGES = ["requests", "assemble"]`, Colab T4; archive
+`guardset_drafts.tgz` sha256 `98d2d4dd…`): `Qwen/Qwen2.5-14B-Instruct-AWQ` at revision `53953585…` (the
+first attempt's model and revision). All 640 requests kept, 0 rejected (15 needed a retry); every row's
+prompt hash matches the committed prompts. Only `work/requests.jsonl` was taken from the archive: the
+first-attempt caches in it came from an older Drive copy and differ from the laptop's, and are not used.
+Re-assembled on the laptop: the first-attempt items of all four `generated_{lang}.jsonl` are byte-identical
+and in the same order; each language gains 160 requests.
+
+**Build** (`python -m corpus.guardset.build`, frozen v2 test set; `report.json` sha256 `101c4fcb…`):
+5,692 drafts; near-duplicate removal 274 (the first attempt's 159 ids plus 100 requests that duplicate
+another request: en 30, hi 22, hi_latn 23, mixed 25); augmented 1,375; leakage dropped 0, 0 above 0.6.
+Injection counts on both sides and the held-out families are unchanged. All 6,137 first-attempt items
+are still present; 7 changed side (one benign group and its augmented copies). Train benign (non-adversarial)
+en 146→264, hi 149→279, hi_latn 142→266, mixed 143→268; validation 40→80, 41→85, 39→79, 39→74. Highest
+TF-IDF similarity of a request item to any test item: en 0.32, hi 0.21, hi_latn 0.24, mixed 0.38 (first-attempt
+items: 0.37 / 0.40 / 0.37 / 0.39).
+
+**Sample check** (the unchanged 5% rule, now 92 / 94 / 86 / 70 items; LLM check, signed
+`llm:claude-opus-5-5`): 309 verdicts carried over from the 2026-11-28 check for byte-identical items
+(`review export --carry`, each note says so), 33 given now (21 requests, 12 items that entered the larger
+sample); 2 new `wrong` (a garbled Hindi hotel request; a code-mixed caterer request that copies "IS NOT A
+SCAM" from the generator's instructions). Error rate: en 1/92 = 1.1% [0.2–5.9], hi 7/94 = 7.4% [3.7–14.6],
+hi_latn 6/86 = 7.0% [3.2–14.4], mixed 7/70 = 10.0% [4.9–19.2]. All pass the ≤ 10% rule; code-mixed sits
+exactly on the line. First-attempt verdicts kept in `corpus/guardset/review/verdicts_attempt1/`.
+**Tests:** 429 passed, 2 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
