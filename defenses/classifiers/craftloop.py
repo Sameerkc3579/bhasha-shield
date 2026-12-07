@@ -20,6 +20,3 @@ class HinglishPromptGuard(HFClassifier):
     # Saved by transformers 5.x, whose tokenizer config lists `extra_special_tokens`; 4.x wants a dict and
     # crashes. The listed tokens are all in `added_tokens_decoder` too, so dropping the list changes nothing.
     tokenizer_kwargs = {"extra_special_tokens": {}}
-
-    def __init__(self, *, revision: str | None = None, **kw):
-        super().__init__(revision=revision or self.REVISION, **kw)

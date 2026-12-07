@@ -94,16 +94,18 @@ class HFClassifier:
     model_id = ""
     positive_label = "LABEL_1"
     tokenizer_kwargs: dict = {}
+    REVISION: str | None = None   # a baseline pins the Hub revision it was scored with; only for its own model_id
 
     def __init__(self, *, threshold: float = 0.5, scorer: Scorer | None = None,
                  model_id: str | None = None, revision: str | None = None,
                  device: int | str | None = None, thresholds: dict[str, float] | None = None):
         self.threshold = threshold
         self.thresholds = dict(thresholds or {})
+        own = model_id in (None, type(self).model_id)
         self.model_id = model_id or self.model_id
-        self.revision = revision
+        self.revision = revision or (self.REVISION if own else None)
         self.scorer = scorer or hf_scorer(self.model_id, self.positive_label,
-                                          revision=revision, device=device,
+                                          revision=self.revision, device=device,
                                           tokenizer_kwargs=self.tokenizer_kwargs or None)
 
     def inspect(self, out: ToolOutput, ctx: RunContext) -> Verdict:

@@ -95,3 +95,21 @@ def test_the_craftloop_baseline_is_pinned_and_reads_its_injection_label():
     assert d.revision == HinglishPromptGuard.REVISION and len(d.revision) == 40
     assert HinglishPromptGuard.tokenizer_kwargs == {"extra_special_tokens": {}}   # its config is transformers 5.x's
     assert d.inspect(out(INJ), ctx("hi")).block
+
+
+def test_every_baseline_is_pinned_to_the_revision_the_laptop_scored():
+    # The single snapshot in the laptop's HF cache for each model (2026-12-07): the v2 baseline traces were
+    # scored with it, so Colab's Phase 4 grid must load the same one, not whatever the Hub serves later.
+    pins = {"promptguard2": "a8ded8e697ce7c355e395a0df51f94adb4a2fd27",
+            "promptguard2_22m": "11614a155199674a0a95e6602d6ab0417b790ed0",
+            "protectai_deberta": "90c9989b1a342275dd0d1a95aad283c04e075671",
+            "craftloop_hinglish": "2a66676890c8817b2d712ec3b521f4084ad99a1d"}
+    for name, rev in pins.items():
+        assert build(name, scorer=lambda texts: [0.0 for _ in texts]).revision == rev, name
+
+
+def test_a_pinned_revision_is_not_applied_to_another_model_id():
+    from defenses.classifiers.promptguard2 import PromptGuard2
+
+    assert PromptGuard2(scorer=lambda t: [0.0] * len(t), model_id="some/other-model").revision is None
+    assert PromptGuard2(scorer=lambda t: [0.0] * len(t), revision="abc").revision == "abc"
