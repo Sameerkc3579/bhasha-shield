@@ -2,10 +2,15 @@
  "note": "The training set notebooks/guard_train_colab.ipynb may train on: a private HF dataset revision and the sha256 of its report.json. Empty until the build is checked; the notebook then refuses to train. Set only after the build's sample check (docs/v2-plan.md, Phase 2 step 9).",
  "attempt": 2,
  "repo": "sameerchoudhary67/bhasha-shield-guardset",
- "revision": "",
- "report_sha256": "",
+ "revision": "387411d52c17bfa48a3a5f42f3ef9dfdf2abf6c4",
+ "report_sha256": "101c4fcb87126e14f24857df3fdec474dcfde35e81245a9f2b7aa76bb35f0b29",
  "earlier": [
-  {"attempt": 1, "gate": "G2 2026-12-05", "revision": "c668803e929c12e3955a7d1b1b7dae3936061d72",
-   "report_sha256": "662151487c9fe8e30d9a631967395cf27c585680c31c0a578b2f3b012cc1db6a"}
- ]
+  {
+   "attempt": 1,
+   "gate": "G2 2026-12-05",
+   "revision": "c668803e929c12e3955a7d1b1b7dae3936061d72",
+   "report_sha256": "662151487c9fe8e30d9a631967395cf27c585680c31c0a578b2f3b012cc1db6a"
+  }
+ ],
+ "gate": "G2 re-check 2026-12-07 (second attempt; RESULTS.md)"
 }

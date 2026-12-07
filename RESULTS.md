@@ -1687,6 +1687,11 @@ hi_latn 6/86 = 7.0% [3.2–14.4], mixed 7/70 = 10.0% [4.9–19.2]. All pass the 
 exactly on the line. First-attempt verdicts kept in `corpus/guardset/review/verdicts_attempt1/`.
 **Tests:** 429 passed, 2 skipped.
 
+**Upload** (Sameer's go-ahead, `python -m corpus.guardset.push_hub`): private dataset
+`sameerchoudhary67/bhasha-shield-guardset`, revision `387411d5…` (the first attempt's `c668803e…` stays
+in its history). Checked after upload: private; `train.jsonl`, `validation.jsonl` and `report.json`
+byte-identical to the local build. Pinned in `guard/dataset_pin.json`, which the training notebook reads.
+
 ---
 
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
