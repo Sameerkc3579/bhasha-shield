@@ -1710,7 +1710,7 @@ the same goal draws. Output: `analysis/out/guard_eval/v2/adaptive/{lang}__prompt
 | mixed | 118 (21) | 0% [0–0] | 1% | 0% | — | — |
 
 (Transliteration and script mixing apply only where there is Devanagari.) At 2% FPR, Prompt Guard 2 86M catches
-almost nothing off its one usable condition, so the rewrites have little to take away. In Romanized Hindi,
+almost nothing outside Romanized Hindi, so the rewrites have little to take away. In Romanized Hindi,
 homoglyphs *raise* its detection from 24% to 36% (the interval of the change reaches 0): Cyrillic look-alikes
 make the text look more suspicious to it, not less. The bounded attacker is only a test of these four rewrites,
 not adaptive robustness.
