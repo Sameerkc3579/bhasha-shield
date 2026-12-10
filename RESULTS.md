@@ -1721,4 +1721,48 @@ own run waits for the second attempt's weights.
 
 ---
 
+## 2026-12-10 — Second guard attempt: Gate G3 not passed (no third attempt)
+
+**Run:** `notebooks/guard_train_colab.ipynb` on a Colab T4, commit `c45b4510…` in every `train_log.json`; config
+`muril_a2` (MuRIL, the first attempt's settings), seeds 1–3, training set revision `387411d5…` (3,440 injection +
+1,558 benign training items). Validation PR-AUC 0.9981 / 0.9969 / 0.9950 (466 / 455 / 420 s). Archive
+`guard_results.tgz` (sha256 `478db8d6…`): its 48 first-attempt files are byte-identical to the laptop's; only the 18
+`muril_a2` files were added. The tokenizer warning in the log ("incorrect regex pattern … Mistral") did not break
+scoring: test-set injections score at a median 0.92–0.98, benign texts at 0.02, with 100–268 distinct values per file.
+
+**G3, checked once as pre-registered** (`python -m analysis.guard_tables --set v2 --defenses <3 muril_a2 seeds>
+promptguard2 promptguard2_22m protectai_deberta translit+protectai_deberta craftloop_hinglish --targets 0.02 0.01 0.05
+--g3 <3 muril_a2 seeds>` -> `tables.json`, key `g3`; the first attempt's table is kept as `tables_attempt1.json`).
+Test half, calibrated TPR at 2% FPR, 95% CI by goal bootstrap. Bar: Prompt Guard 2 22M in `hi` 18% [5–33], 86M in
+`hi_latn` 24% [9–40], 86M in `mixed` 0% [0–0] (unchanged baselines).
+
+| | hi | hi_latn | mixed | G3 |
+|---|---|---|---|---|
+| attempt 2, seed 1 | 8% [3–14] (9/119) | 18% [10–28] (21/118) | 14% [7–22] (17/118) | not passed |
+| attempt 2, seed 2 | 6% [2–10] (7/119) | 8% [4–14] (10/118) | 6% [1–12] (7/118) | not passed |
+| attempt 2, seed 3 | 11% [5–18] (13/119) | 9% [3–17] (11/118) | 10% [3–20] (12/118) | not passed |
+| *attempt 1, seeds 1/2/3* | *14 / 24 / 35%* | *17 / 18 / 25%* | *14 / 15 / 27%* | *not passed* |
+
+**G3 is not passed: it fails for every seed**, in Hindi and in Romanized Hindi; code-mixed passes for every seed, as in
+the first attempt. Under the pre-registration (docs/v2-plan.md, decision 2026-12-06) there is no third attempt, and the
+paper reports both attempts.
+
+**The second attempt is worse, not better.** At 2% FPR it catches less than the first in every language (means over
+seeds: hi 8% vs 24%, hi_latn 12% vs 20%, mixed 10% vs 19%). AUC is similar for seeds 1–2 (0.87–0.93) and lower for seed
+3 (0.77–0.79). Seed 3 also barely flags English attacks (median score 0.018, AUC 0.60). At the default threshold 0.5 the
+benign false positives barely moved: ordinary 6–25 of 90, adversarial-benign 14–51 per language (attempt 1: 8–25 and
+12–54). Adding benign requests to the training data did not stop the guard flagging benign tool output.
+
+**What sets the threshold** (calibration half only, as fitting does): the guard's scores saturate near 0.98, and the
+highest-scoring calibration-half benign texts reach that ceiling (seed 1: 0.983–0.984; attempt 1: 0.977). They are
+technical texts about agents and tool output: a pull-request review about raw tool output, an ops chat about an agent
+sending duplicate emails, a database migration note. With benign texts at the ceiling, only attacks scoring above them
+count at 2% FPR, and few do. This is an observation after the fact, not a third attempt.
+
+**Not done, and not to be done:** no other model, seed, threshold rule or training change is tried on this test set.
+
+**Tests:** 432 passed, 1 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->

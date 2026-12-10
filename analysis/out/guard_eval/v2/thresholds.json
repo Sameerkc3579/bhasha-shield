@@ -78,5 +78,35 @@
    "mixed": 0.963585
   },
   "english": 0.963599
+ },
+ "bhasha_guard@muril_a2__full__s1": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.983468,
+   "hi": 0.983423,
+   "hi_latn": 0.983476,
+   "mixed": 0.983456
+  },
+  "english": 0.983468
+ },
+ "bhasha_guard@muril_a2__full__s2": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.980028,
+   "hi": 0.979933,
+   "hi_latn": 0.98004,
+   "mixed": 0.980023
+  },
+  "english": 0.980028
+ },
+ "bhasha_guard@muril_a2__full__s3": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.983047,
+   "hi": 0.982908,
+   "hi_latn": 0.983089,
+   "mixed": 0.98301
+  },
+  "english": 0.983047
  }
 }
