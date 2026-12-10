@@ -1823,7 +1823,7 @@ Means over seeds (hi / hi_latn / mixed): full 8 / 12 / 10%, en_only 5 / 1 / 0%, 
 - Calibrated thresholds: 0.976–0.983 for full / no_adv, 0.96–0.97 for no_aug, 0.86–0.87 for frac50, 0.59–0.70 for
   en_only / frac25 (smaller sets saturate less, but rank worse).
 
-**Tests:** 431 passed, 2 skipped (environment skips: installed anthropic version; Hindi goals fully verified).
+**Tests:** 432 passed, 1 skipped (project venv; tables re-run with it are byte-identical).
 
 ---
 
