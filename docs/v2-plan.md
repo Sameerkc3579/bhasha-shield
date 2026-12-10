@@ -246,6 +246,17 @@ The goal is a large, varied, labelled training set that **shares nothing** with 
    - *Model and training: unchanged.* MuRIL only, as config `muril_a2` (the first attempt's calibration-half winner; no new model selection), the same settings, seeds 1, 2, 3.
    - *Evaluation: unchanged and once.* Thresholds fit on the calibration half; G3 by the 2026-12-05 rule, checked once on the test half for all three seeds. **G3 passes only if it passes for every seed**; all three are reported. No third attempt: whatever this gives, the paper reports both attempts.
 
+   **Decision 2026-12-10 (Sameer): G3 failed again (RESULTS.md, 2026-12-10), so v2 goes on as a negative result.**
+   - No third attempt and no fallback model (no Prompt Guard 2 fine-tune, no ensemble) on this test set: after two
+     looks at it, a third would not be credible.
+   - The paper's contribution is the frozen four-language benchmark, the training set, and the measured finding that
+     neither the released detectors nor a guard trained on synthetic data detect injections at a deployable
+     false-positive rate (2%) in Hindi and Romanized Hindi. Both guard attempts are reported.
+   - The ablations (Phase 3 step 4) still run, on `muril_a2` (the final training set), seeds 1–3, reported as what
+     changes a guard that did not pass, not as what makes a working one work.
+   - Phase 4 still runs; the guard is one measured defense next to calibrated Prompt Guard 2 and the sandwich prompt,
+     not the proposed one. Phase 5's adaptive attack and latency are reported for it; the demo Space is optional.
+
 ### Phase 4 — Agent-level grid (weeks 6–8)
 
 1. Add `defenses/classifiers/bhasha_guard.py`, register it, and test it with the fake model.
