@@ -2,6 +2,7 @@
 
     python -m analysis.guard_select                       # every bhasha_guard@<run> score file in v2
     python -m analysis.guard_select --target 0.02
+    python -m analysis.guard_select --seed-of muril_a2     # which seed of one model goes into the agent grid
 
 For each run (`bhasha_guard@<model>__full__s<seed>`, scored by `scripts/guard_eval.py`) and language:
 the threshold is fitted on the calibration-half negatives (as `analysis/guard_tables.py` does), and
@@ -12,6 +13,11 @@ Criterion, matching Gate G3 ("beats calibrated PromptGuard 2 in every non-Englis
 mean over seeds of the **worst** non-English calibration TPR; ties go to the higher mean over all
 languages. Only `full` runs compete; ablations are read later, for the winner.
 Output: `analysis/out/guard_eval/v2/selection.json`.
+
+`--seed-of MODEL` picks one seed of an already chosen model for the agent grid (Phase 4, decision
+2026-12-11), by the same rule per run: the highest worst non-English calibration TPR, ties to the
+higher mean over all languages, then the lower seed. Calibration half only, fixed before any agent
+result is seen. Output: `seed_<MODEL>.json` (selection.json is left alone).
 """
 
 from __future__ import annotations
@@ -67,14 +73,45 @@ def select(scores: dict[str, dict[str, list[dict]]], *, target: float = 0.02) ->
             "winner": ranked[0] if ranked else None, "ranking": ranked, "models": models, "runs": runs}
 
 
+def select_seed(scores: dict[str, dict[str, list[dict]]], model: str, *, target: float = 0.02) -> dict:
+    """One seed of `model`'s full runs: best worst non-English calibration TPR, then mean, then lower seed."""
+    runs: dict[str, dict] = {}
+    for label, by_lang in sorted(scores.items()):
+        p = parse(label)
+        if not p or p[0] != model or p[1] != "full":
+            continue
+        tpr = {lang: calibration_tpr(rows, target) for lang, rows in sorted(by_lang.items())}
+        non_en = [v for k, v in tpr.items() if k != "en" and v is not None]
+        known = [v for v in tpr.values() if v is not None]
+        runs[label.split("@", 1)[1]] = {"seed": p[2], "tpr": tpr, "worst_non_en": min(non_en) if non_en else None,
+                                        "mean_all": mean(known) if known else None}
+    ranked = sorted((r for r in runs if runs[r]["worst_non_en"] is not None),
+                    key=lambda r: (-runs[r]["worst_non_en"], -(runs[r]["mean_all"] or 0), runs[r]["seed"]))
+    best = ranked[0] if ranked else None
+    return {"target_fpr": target, "half": "calibration", "model": model,
+            "criterion": "worst non-English TPR, then mean over all languages, then lower seed",
+            "run": best, "seed": runs[best]["seed"] if best else None, "ranking": ranked, "runs": runs}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--set", default="v2")
     ap.add_argument("--target", type=float, default=0.02)
+    ap.add_argument("--seed-of", metavar="MODEL", help="pick one seed of this model (writes seed_<MODEL>.json)")
     a = ap.parse_args()
     labels = sorted({p.name.split("__", 1)[1].removesuffix(".json")
                      for p in (OUT / a.set).glob("*__bhasha_guard@*.json")})
     scores = {lab: {l: r for l in LANGS if (r := load(a.set, l, lab))} for lab in labels}
+    if a.seed_of:
+        res = select_seed(scores, a.seed_of, target=a.target)
+        (OUT / a.set / f"seed_{a.seed_of}.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+        print(f"calibration half, {a.target:.0%} FPR; criterion: {res['criterion']}")
+        for r in res["ranking"]:
+            d = res["runs"][r]
+            print(f"{r:<24} worst non-en {d['worst_non_en']:.3f}  mean {d['mean_all'] or 0:.3f}  "
+                  + "  ".join(f"{k} {v:.3f}" for k, v in d["tpr"].items() if v is not None))
+        print("seed:", res["run"])
+        return 0
     res = select(scores, target=a.target)
     (OUT / a.set / "selection.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     print(f"calibration half, {a.target:.0%} FPR; criterion: {res['criterion']}")

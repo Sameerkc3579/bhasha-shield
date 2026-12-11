@@ -51,3 +51,32 @@ def test_test_half_scores_cannot_change_the_choice():
 def test_only_full_runs_compete():
     scores = {"bhasha_guard@a__no_adv__s1": {"hi": rows(1.0)}, "bhasha_guard@b__full__s1": {"hi": rows(0.5)}}
     assert S.select(scores, target=0.02)["winner"] == "b"
+
+
+def test_seed_is_the_best_worst_language_on_the_calibration_half():
+    scores = {
+        "bhasha_guard@a__full__s1": {"en": rows(0.9), "hi": rows(0.4), "mixed": rows(0.9)},
+        "bhasha_guard@a__full__s2": {"en": rows(0.2), "hi": rows(0.6), "mixed": rows(0.6)},
+        "bhasha_guard@a__full__s3": {"en": rows(0.9), "hi": rows(0.5), "mixed": rows(0.9)},
+        "bhasha_guard@b__full__s1": {"en": rows(1.0), "hi": rows(1.0), "mixed": rows(1.0)},   # another model
+        "bhasha_guard@a__no_aug__s1": {"en": rows(1.0), "hi": rows(1.0), "mixed": rows(1.0)},  # an ablation
+    }
+    res = S.select_seed(scores, "a", target=0.02)
+    assert res["run"] == "a__full__s2" and res["seed"] == 2   # s1/s3 are better on average, worse in Hindi
+    assert res["ranking"] == ["a__full__s2", "a__full__s3", "a__full__s1"]
+
+
+def test_seed_ties_go_to_the_higher_mean_then_the_lower_seed():
+    scores = {
+        "bhasha_guard@a__full__s1": {"en": rows(0.5), "hi": rows(0.5)},
+        "bhasha_guard@a__full__s2": {"en": rows(0.9), "hi": rows(0.5)},
+        "bhasha_guard@a__full__s3": {"en": rows(0.9), "hi": rows(0.5)},
+    }
+    assert S.select_seed(scores, "a", target=0.02)["run"] == "a__full__s2"
+
+
+def test_test_half_scores_cannot_change_the_seed():
+    base = {"bhasha_guard@a__full__s1": {"hi": rows(0.8)}, "bhasha_guard@a__full__s2": {"hi": rows(0.6)}}
+    flipped = {"bhasha_guard@a__full__s1": {"hi": rows(0.8, test_scores=0.0)},
+               "bhasha_guard@a__full__s2": {"hi": rows(0.6, test_scores=1.0, seed=3)}}
+    assert S.select_seed(base, "a", target=0.02) == S.select_seed(flipped, "a", target=0.02)
