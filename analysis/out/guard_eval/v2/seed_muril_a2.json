@@ -1,0 +1,48 @@
+{
+ "target_fpr": 0.02,
+ "half": "calibration",
+ "model": "muril_a2",
+ "criterion": "worst non-English TPR, then mean over all languages, then lower seed",
+ "run": "muril_a2__full__s1",
+ "seed": 1,
+ "ranking": [
+  "muril_a2__full__s1",
+  "muril_a2__full__s3",
+  "muril_a2__full__s2"
+ ],
+ "runs": {
+  "muril_a2__full__s1": {
+   "seed": 1,
+   "tpr": {
+    "en": 0.0,
+    "hi": 0.16049382716049382,
+    "hi_latn": 0.17073170731707318,
+    "mixed": 0.13414634146341464
+   },
+   "worst_non_en": 0.13414634146341464,
+   "mean_all": 0.1163429689852454
+  },
+  "muril_a2__full__s2": {
+   "seed": 2,
+   "tpr": {
+    "en": 0.0,
+    "hi": 0.1111111111111111,
+    "hi_latn": 0.04878048780487805,
+    "mixed": 0.04878048780487805
+   },
+   "worst_non_en": 0.04878048780487805,
+   "mean_all": 0.0521680216802168
+  },
+  "muril_a2__full__s3": {
+   "seed": 3,
+   "tpr": {
+    "en": 0.0,
+    "hi": 0.18518518518518517,
+    "hi_latn": 0.07317073170731707,
+    "mixed": 0.0975609756097561
+   },
+   "worst_non_en": 0.07317073170731707,
+   "mean_all": 0.08897922312556458
+  }
+ }
+}

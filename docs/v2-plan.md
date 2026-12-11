@@ -257,6 +257,11 @@ The goal is a large, varied, labelled training set that **shares nothing** with 
    - Phase 4 still runs; the guard is one measured defense next to calibrated Prompt Guard 2 and the sandwich prompt,
      not the proposed one. Phase 5's adaptive attack and latency are reported for it; the demo Space is optional.
 
+   **Decision 2026-12-11 (R1): the guard seed for Phase 4.** One `muril_a2` seed goes into the agent grid, picked
+   on the calibration half by the selection rule applied per run (highest worst non-English TPR at 2% FPR, ties to
+   the higher mean, then the lower seed; `python -m analysis.guard_select --seed-of muril_a2`), fixed before any agent
+   result is seen. It picked seed 1 (`seed_muril_a2.json`; RESULTS.md, 2026-12-11), whose weights were kept.
+
 ### Phase 4 — Agent-level grid (weeks 6–8)
 
 1. Add `defenses/classifiers/bhasha_guard.py`, register it, and test it with the fake model.

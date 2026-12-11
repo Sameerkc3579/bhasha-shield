@@ -1827,4 +1827,26 @@ Means over seeds (hi / hi_latn / mixed): full 8 / 12 / 10%, en_only 5 / 1 / 0%, 
 
 ---
 
+## 2026-12-11 — The guard seed for the agent grid: muril_a2 seed 1 (calibration half)
+
+**Rule** (docs/v2-plan.md, decision 2026-12-11; fixed before any agent result): of the three `muril_a2` full runs,
+the highest worst non-English calibration-half TPR at 2% FPR, ties to the higher mean over all languages, then the
+lower seed. `python -m analysis.guard_select --seed-of muril_a2` -> `analysis/out/guard_eval/v2/seed_muril_a2.json`;
+it reads calibration-half rows only (a test checks that test-half scores cannot change the pick).
+
+| run | en | hi | hi_latn | mixed | worst non-English |
+|---|---|---|---|---|---|
+| **seed 1** | 0.000 | 0.160 | 0.171 | 0.134 | **0.134** |
+| seed 3 | 0.000 | 0.185 | 0.073 | 0.098 | 0.073 |
+| seed 2 | 0.000 | 0.111 | 0.049 | 0.049 | 0.049 |
+
+**Seed 1 goes into the grid** (`GUARD_RUN = "muril_a2__full__s1"` in `notebooks/agent_grid_v2_colab.ipynb`). It is
+also the only `muril_a2` seed whose weights the training notebook kept in Drive (`KEEP_WEIGHTS_SEEDS = [1]`), and its
+per-language thresholds are already in `thresholds.json`. Its test-half numbers (12-10 entry: hi 8%, hi_latn 18%,
+mixed 14%) were known when the rule was agreed; the rule is the one Phase 3 used for the base model, applied per run.
+
+**Tests:** 435 passed, 1 skipped (3 new: the seed rule, its tie-breaks, and that test-half scores cannot change it).
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
