@@ -262,6 +262,14 @@ The goal is a large, varied, labelled training set that **shares nothing** with 
    the higher mean, then the lower seed; `python -m analysis.guard_select --seed-of muril_a2`), fixed before any agent
    result is seen. It picked seed 1 (`seed_muril_a2.json`; RESULTS.md, 2026-12-11), whose weights were kept.
 
+   **Decision 2026-12-12 (R1): the seed-1 weights were lost; the grid uses a retrain, `muril_a2r`.** The kept
+   weights of `muril_a2__full__s1` disappeared from Drive after the grid's first session (not in Trash; not on the
+   laptop). Seed 1 is retrained once, as config `muril_a2r` (identical to `muril_a2`, same data pin, seed 1), and its
+   weights kept. GPU training is not bit-reproducible, so it is a new run: it is scored on the test set like every
+   run, gets its own calibration-half thresholds, and is reported next to the original seed 1; nothing is selected on
+   it and G3 is not re-checked. The grid's cells record the guard run they used (`phase5_grid.guard_of`), so the two
+   English cells made with the lost weights (guard, guard + sandwich) run again; the other cells are unaffected.
+
 ### Phase 4 — Agent-level grid (weeks 6–8)
 
 1. Add `defenses/classifiers/bhasha_guard.py`, register it, and test it with the fake model.

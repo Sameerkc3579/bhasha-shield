@@ -65,10 +65,14 @@ def test_config_has_the_plan_defaults_and_refuses_unknown_keys(tmp_path):
 
 def test_shipped_configs_cover_the_four_candidates():
     names = {T.load_config(p).name: T.load_config(p).base_model for p in sorted(T.CONFIGS.glob("*.yaml"))}
-    assert set(names) == {"mdeberta", "muril", "indicbert2", "promptguard2", "muril_a2"}
+    assert set(names) == {"mdeberta", "muril", "indicbert2", "promptguard2", "muril_a2", "muril_a2r"}
     assert names["promptguard2"] == "meta-llama/Llama-Prompt-Guard-2-86M"
     # the second attempt (decision 2026-12-06) is the selected base model under a new run name
     assert names["muril_a2"] == names["muril"]
+    # the retrain of seed 1 for the agent grid (decision 2026-12-12): same model and settings, its own name
+    assert names["muril_a2r"] == names["muril_a2"]
+    a, b = T.load_config(T.CONFIGS / "muril_a2r.yaml"), T.load_config(T.CONFIGS / "muril_a2.yaml")
+    assert {**vars(a), "name": None} == {**vars(b), "name": None}
 
 
 def test_ablations_filter_the_right_split():
