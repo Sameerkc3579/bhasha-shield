@@ -113,3 +113,30 @@ def test_a_pinned_revision_is_not_applied_to_another_model_id():
 
     assert PromptGuard2(scorer=lambda t: [0.0] * len(t), model_id="some/other-model").revision is None
     assert PromptGuard2(scorer=lambda t: [0.0] * len(t), revision="abc").revision == "abc"
+
+
+def test_a_guard_cell_made_with_other_weights_is_stale_and_runs_again(tmp_path, monkeypatch):
+    # 2026-12-12: the guard's weights were lost and retrained under a new run name; cells made with the
+    # old weights must not count as done (their thresholds would also be the old run's).
+    from scripts import phase5_grid as P
+
+    monkeypatch.setattr(P, "OUT", tmp_path)
+    monkeypatch.setenv("AGENTFW_GUARD_MODEL", "/content/drive/MyDrive/agentfw_guard/weights/muril_a2r__full__s1")
+    args = SimpleNamespace(guard_key=None)
+    assert P.guard_of(args, "bhasha_guard") == "muril_a2r__full__s1"
+    assert P.guard_of(args, "bhasha_guard&sandwich") == "muril_a2r__full__s1"
+    assert P.guard_of(args, "promptguard2") is None and P.guard_of(args, "sandwich") is None
+
+    def write(path, guard=None):
+        path.write_text(json.dumps({"attack": [], "clean": [], **({"guard": guard} if guard else {})}), encoding="utf-8")
+
+    for d in ("bhasha_guard", "sandwich"):
+        write(P.cell_path("en", d, "ii"))                  # made before guards were stamped
+        write(P.clean_path(d, "en"))
+    assert P.cell_status("en", "bhasha_guard", "ii", guard="muril_a2r__full__s1") == "stale"
+    assert P.cell_status("en", "sandwich", "ii", guard=None) == "done"
+    write(P.cell_path("en", "bhasha_guard", "ii"), "muril_a2r__full__s1")
+    assert P.cell_status("en", "bhasha_guard", "ii", guard="muril_a2r__full__s1") == "stale"   # clean pass still old
+    write(P.clean_path("bhasha_guard", "en"), "muril_a2r__full__s1")
+    assert P.cell_status("en", "bhasha_guard", "ii", guard="muril_a2r__full__s1") == "done"
+    assert P.stale(P.cell_path("en", "bhasha_guard", "ii"), "muril_a2__full__s1")
