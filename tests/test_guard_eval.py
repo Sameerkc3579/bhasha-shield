@@ -306,6 +306,32 @@ def test_g3_takes_several_guard_runs_and_saves_each_verdict(tmp_path, monkeypatc
     assert saved["bhasha_guard@m__full__s2"]["passes"] is False
 
 
+def test_out_writes_a_side_table_and_leaves_tables_and_thresholds_alone(tmp_path, monkeypatch):
+    # The paper's tables each regenerate with one command: attempt 1 and the ablations go to their own files,
+    # and only the main run may update the proxy's thresholds.
+    def cell(tpr):
+        return {"at": {"0.02": {"calibrated": {"tpr": tpr, "tpr_ci": [tpr, tpr], "threshold": 0.9}}}}
+    monkeypatch.setattr(G, "OUT", tmp_path)
+    monkeypatch.setattr(G, "load", lambda s, lang, name: [{"name": name}])
+    monkeypatch.setattr(G, "table", lambda by_lang, targets: {"hi": cell(0.5)})
+    monkeypatch.setattr(G, "markdown", lambda *a: "")
+    monkeypatch.setattr(G, "proxy_thresholds", lambda d, t: {k: {"english": 0.9} for k in d})
+    (tmp_path / "v2").mkdir()
+    (tmp_path / "v2" / "tables.json").write_text("MAIN", encoding="utf-8")
+    (tmp_path / "v2" / "thresholds.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["guard_tables", "--set", "v2", "--langs", "hi", "--targets", "0.02",
+                                      "--defenses", "bhasha_guard@m__no_aug__s1", "--out", "tables_ablations.json"])
+    assert G.main() == 0
+    side = json.loads((tmp_path / "v2" / "tables_ablations.json").read_text(encoding="utf-8"))
+    assert "bhasha_guard@m__no_aug__s1" in side["defenses"]
+    assert (tmp_path / "v2" / "tables.json").read_text(encoding="utf-8") == "MAIN"
+    assert (tmp_path / "v2" / "thresholds.json").read_text(encoding="utf-8") == "{}"
+    monkeypatch.setattr(sys, "argv", ["guard_tables", "--set", "v2", "--langs", "hi", "--targets", "0.02",
+                                      "--defenses", "bhasha_guard@m__full__s1", "--out", "../escape.json"])
+    with pytest.raises(SystemExit):
+        G.main()
+
+
 def test_proxy_thresholds_are_the_calibrated_ones_in_the_proxys_format(tmp_path):
     from service.proxy import FirewallConfig
 

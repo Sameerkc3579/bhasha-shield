@@ -25,6 +25,9 @@ beat the better of PromptGuard 2 86M and 22M (decision of 2026-12-05) with non-o
 `--compare A B` adds a paired bootstrap of TPR(A) - TPR(B) over the same goal draws: a tighter
 test than "the two intervals do not overlap", which is the plan's G3 wording and is printed too.
 
+`--out NAME` writes a side table (e.g. `tables_attempt1.json`, `tables_ablations.json`) next to it instead, and
+leaves `tables.json` and the proxy's `thresholds.json` alone: only the main table feeds the proxy.
+
 Undefined stays None (no positives, no negatives), never 0.
 Output: `analysis/out/guard_eval/{set}/tables.json`.
 """
@@ -222,7 +225,11 @@ def main() -> int:
     ap.add_argument("--compare", action="store_true", help="paired TPR difference, first defense vs each other")
     ap.add_argument("--g3", nargs="+", metavar="GUARD",
                     help="check Gate G3 for these guard labels, e.g. one per seed (needs both PromptGuard 2 tables)")
+    ap.add_argument("--out", default="tables.json",
+                    help="file name in the set's folder; anything but tables.json leaves thresholds.json alone")
     args = ap.parse_args()
+    if Path(args.out).name != args.out or not args.out.endswith(".json"):
+        raise SystemExit(f"--out takes a plain .json file name, not {args.out!r}")
 
     result: dict = {"set": args.set, "targets": args.targets, "seed": SEED, "iters": ITERS, "defenses": {}}
     rows = {}
@@ -258,10 +265,12 @@ def main() -> int:
                 print(f"  {lang:<8} guard {_pct(v['guard_tpr'])} {ci(v['guard_ci'])}  vs  {v['bar']} {_pct(v['bar_tpr'])} "
                       f"{ci(v['bar_ci'])}  -> {'pass' if v['passes'] else 'FAIL'}")
             print("  G3:", "PASSED" if r["passes"] else "NOT passed")
-    out = OUT / args.set / "tables.json"
+    out = OUT / args.set / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=1), encoding="utf-8")
     print(f"\n-> {out}")
+    if args.out != "tables.json":
+        return 0
     # Thresholds for the proxy (python -m service.proxy): fitted on the calibration half only.
     tf = OUT / args.set / "thresholds.json"
     th = json.loads(tf.read_text(encoding="utf-8")) if tf.exists() else {}
