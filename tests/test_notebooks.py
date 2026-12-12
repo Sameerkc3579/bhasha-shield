@@ -41,3 +41,10 @@ def test_grid_notebook_uses_the_retrained_guard_and_fits_its_thresholds_if_missi
     assert 'GUARD_RUN  = "muril_a2r__full__s1"' in src
     assert "if GUARD_KEY not in th:" in src and "agentfw_guard/results/{GUARD_RUN}" in src
     assert '"--g3", *A2' in src   # the retrain's thresholds are fitted, but G3 is not re-checked on it
+
+
+def test_grid_notebook_is_the_shorter_grid_of_2026_12_12():
+    src = _code("agent_grid_v2_colab.ipynb")
+    assert 'return ["undefended", "bhasha_guard", PG2[lang], "sandwich"]' in src      # no guard + sandwich
+    assert '"--classifier-device", "0"]' in src and "GPU_UTIL   = 0.85" in src     # classifiers on the T4
+    assert "FALLBACK_MODEL = None" in src and "No fallback in v2" in src            # never the 7B

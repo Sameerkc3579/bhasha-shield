@@ -270,6 +270,13 @@ The goal is a large, varied, labelled training set that **shares nothing** with 
    it and G3 is not re-checked. The grid's cells record the guard run they used (`phase5_grid.guard_of`), so the two
    English cells made with the lost weights (guard, guard + sandwich) run again; the other cells are unaffected.
 
+   **Decision 2026-12-12 (R1): a shorter grid, to finish sooner.** (1) The guard + sandwich cells are dropped:
+   the guard alone and the sandwich alone are still measured, and the paper says the combination was not run.
+   (2) The classifiers (guard, Prompt Guard 2) run on the T4 next to vLLM instead of the CPU, which made their cells
+   about three times slower; vLLM's memory share goes from 0.95 to 0.85 to make room. Scores are the same model in
+   fp32 on another device (differences at rounding level); the English Prompt Guard 2 cell, already run on CPU, is kept.
+   (3) No fallback to the 7B model: if the 14B does not start, the notebook stops.
+
 ### Phase 4 — Agent-level grid (weeks 6–8)
 
 1. Add `defenses/classifiers/bhasha_guard.py`, register it, and test it with the fake model.
