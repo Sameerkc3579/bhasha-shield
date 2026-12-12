@@ -276,6 +276,8 @@ The goal is a large, varied, labelled training set that **shares nothing** with 
    about three times slower; vLLM's memory share goes from 0.95 to 0.85 to make room. Scores are the same model in
    fp32 on another device (differences at rounding level); the English Prompt Guard 2 cell, already run on CPU, is kept.
    (3) No fallback to the 7B model: if the 14B does not start, the notebook stops.
+   *Same day:* (2) failed: at a 0.85 share vLLM could not start the 14B with its 12,288-token context on the T4,
+   so the classifiers stay on the CPU (share 0.95), as in the cells already run. (1) and (3) stand.
 
 ### Phase 4 — Agent-level grid (weeks 6–8)
 

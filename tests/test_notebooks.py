@@ -46,5 +46,5 @@ def test_grid_notebook_uses_the_retrained_guard_and_fits_its_thresholds_if_missi
 def test_grid_notebook_is_the_shorter_grid_of_2026_12_12():
     src = _code("agent_grid_v2_colab.ipynb")
     assert 'return ["undefended", "bhasha_guard", PG2[lang], "sandwich"]' in src      # no guard + sandwich
-    assert '"--classifier-device", "0"]' in src and "GPU_UTIL   = 0.85" in src     # classifiers on the T4
+    assert '"--classifier-device", "cpu"]' in src and "GPU_UTIL   = 0.95" in src   # GPU classifiers did not fit
     assert "FALLBACK_MODEL = None" in src and "No fallback in v2" in src            # never the 7B
