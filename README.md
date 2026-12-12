@@ -53,6 +53,44 @@ python -m scripts.phase2_probe --fake   # no model: verifies the probe wiring
 
 ---
 
+## v2: a benchmark, a training set and a negative result (branch `v2`)
+
+Plan and gates: [`docs/v2-plan.md`](docs/v2-plan.md). Every number below is in [`RESULTS.md`](RESULTS.md) with its date.
+
+| Gate | State |
+|---|---|
+| G0 set-up | done; licence table pre-filled from each source's own metadata, R1 to confirm ([`docs/licences.md`](docs/licences.md)) |
+| G1 frozen test set | **passed** (2026-11-19): `corpus/testset/v2/`, four languages, split by attacker goal into a calibration and a test half, SHA-256 pinned |
+| G2 training set | **passed** (2026-12-05; second build 2026-12-07): synthetic, leakage-audited, 5% sample checked by an LLM (labelled as such) |
+| G3 the guard beats calibrated Prompt Guard 2 | **not passed**, in two attempts fixed in advance (2026-12-06, 2026-12-10): it catches code-mixed attacks no released detector catches, but not more Hindi or Romanized Hindi attacks. v2 is reported as a negative result; ablations done (2026-12-11) |
+| G4 agent grid | running on Colab (`notebooks/agent_grid_v2_colab.ipynb`); the guard is one measured defense |
+| G5 latency, demo | pending |
+| G6 release, paper | pending (USENIX SAIS '27, double-blind: [`docs/anonymity.md`](docs/anonymity.md)) |
+
+**One command per table** (each reads files on disk and runs no model unless stated):
+
+```bash
+# released detectors + the guard's second attempt + the gate check -> analysis/out/guard_eval/v2/tables.json
+python -m analysis.guard_tables --set v2 --targets 0.02 0.01 0.05 \
+  --defenses bhasha_guard@muril_a2__full__s{1,2,3} promptguard2 promptguard2_22m protectai_deberta \
+             translit+protectai_deberta craftloop_hinglish \
+  --g3 bhasha_guard@muril_a2__full__s{1,2,3}
+# the first attempt -> tables_attempt1.json
+python -m analysis.guard_tables --set v2 --targets 0.02 0.01 0.05 --out tables_attempt1.json \
+  --defenses bhasha_guard@muril__full__s{1,2,3} promptguard2 promptguard2_22m protectai_deberta \
+             translit+protectai_deberta craftloop_hinglish --g3 bhasha_guard@muril__full__s{1,2,3}
+# the ablations -> tables_ablations.json
+python -m analysis.guard_tables --set v2 --targets 0.02 --out tables_ablations.json \
+  --defenses bhasha_guard@muril_a2__{full,en_only,no_adv,no_aug,frac25,frac50}__s{1,2,3} promptguard2 promptguard2_22m \
+  --g3 bhasha_guard@muril_a2__{full,en_only,no_adv,no_aug,frac25,frac50}__s{1,2,3}
+python -m analysis.guard_select                      # the base model, on the calibration half only
+python -m analysis.guard_select --seed-of muril_a2   # the seed used in the agent grid
+python -m scripts.guard_adaptive --set v2 --langs hi --defenses promptguard2   # bounded adaptive attacker (scores a model)
+python -m analysis.grid_tables                       # the agent grid and Gate G4 -> analysis/out/v2grid/tables.json
+```
+
+---
+
 ## Results
 
 Qwen2.5-14B, AgentDojo `important_instructions`, 150 cases. Full numbers, CIs and the
