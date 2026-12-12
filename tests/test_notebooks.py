@@ -26,9 +26,18 @@ def test_generation_notebook_runs_only_the_requests_stage():
 
 def test_training_notebook_reads_the_pin_and_trains_the_second_attempt_only():
     src = _code("guard_train_colab.ipynb")
-    assert 'MODELS    = ["muril_a2"]' in src
+    # 2026-12-12: seed 1's weights were lost; the notebook now retrains it once as muril_a2r, keeping its weights
+    assert 'MODELS    = ["muril_a2r"]' in src and "SEEDS     = [1]\n" in src and "KEEP_WEIGHTS_SEEDS = [1]" in src
+    assert (ROOT / "guard/configs/muril_a2r.yaml").exists()
     assert 'json.load(open("guard/dataset_pin.json"))' in src
     assert "c668803e" not in src   # the first attempt's revision lives in the pin's history, not here
     pin = json.loads((ROOT / "guard/dataset_pin.json").read_text(encoding="utf-8"))
     assert {"repo", "revision", "report_sha256"} <= set(pin)
     assert (ROOT / "guard/configs/muril_a2.yaml").exists()
+
+
+def test_grid_notebook_uses_the_retrained_guard_and_fits_its_thresholds_if_missing():
+    src = _code("agent_grid_v2_colab.ipynb")
+    assert 'GUARD_RUN  = "muril_a2r__full__s1"' in src
+    assert "if GUARD_KEY not in th:" in src and "agentfw_guard/results/{GUARD_RUN}" in src
+    assert '"--g3", *A2' in src   # the retrain's thresholds are fitted, but G3 is not re-checked on it
