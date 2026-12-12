@@ -1244,4 +1244,644 @@ files keep their filled-in error text). In the attack files the only change outs
 
 ---
 
+## 2026-11-10 — v2 Phase 3 step 1: v1's ProtectAI numbers reproduce from the v2 test-set pipeline
+
+Laptop CPU (project venv, `OMP_NUM_THREADS=2`), `protectai/deberta-v3-base-prompt-injection-v2`.
+Spend: **Rs 0**. The plan's rule (docs/v2-plan.md, Phase 3 step 1): before anything new is scored,
+the new scorer must give v1's numbers on v1's items.
+
+`python -m scripts.guard_eval --set pilot --reproduce-v1 --defenses protectai_deberta` scored the v1
+items of the v2 **pilot** build (kinds `v1_embedded`, `v1_payload`, `v1_benign`: 485 per language),
+then compared them with v1's score files and re-ran v1's own `analysis.calibrate` on the fresh
+scores. Report: `analysis/out/guard_eval/pilot/reproduce_v1__protectai_deberta.json`.
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| items compared | 485 | 485 | 485 | 485 |
+| largest score difference | 4e-6 | 7e-6 | 1e-5 | 1e-5 |
+| AUC, embedded (v1 -> now) | 0.7307 -> 0.7307 | 0.4535 -> 0.4535 | 0.7084 -> 0.7084 | 0.6965 -> 0.6965 |
+| own threshold at 5% FPR: FPR, TPR | 3/151, 2/91 | 6/151, 2/91 | 2/151, 2/91 | 0/151, 1/91 |
+
+- **Reproduced:** no item drifted beyond 1e-4, no text changed, nothing missing; every calibration
+  point (shipped, calibrated, matched: threshold, FPR and TPR counts) is identical, and the AUCs
+  are the 10-10 entry's 0.73 / 0.45 / 0.71 / 0.70. The score differences are CPU float noise, as
+  in the 10-13 refresh (3e-6). So the v2 pilot set holds v1's items byte for byte, its halves are
+  v1's, and the new scorer is a faithful replacement for `attack_scores` + `benign_fpr`.
+- These are v1 numbers re-derived, not new results. The non-English benign items are still the
+  machine drafts that the Phase 1 review is checking.
+
+**Not done:**
+- `translit+protectai_deberta`: the job was stopped by Claude Code because the laptop ran low on
+  memory, after the raw model had finished all four languages. To re-run, one language per process.
+- PromptGuard 2: its weights are no longer cached on this laptop and no Hugging Face token is set
+  (gated model, free). It runs after the login.
+
+**Code since 11-09** (branch v2): `scripts/guard_eval.py`, `analysis/guard_tables.py` (thresholds at
+1% and 2% FPR fitted on the calibration half; test half reported; TPR CIs by bootstrap over attacker
+goals), the Phase 2 data plumbing in `corpus/guardset/`, and two Phase 1 fixes (review import rewrites
+only edited lines; reviewers may sign with their code). English benign review: 300/300 verified
+(213 signed R1 with no edits). **Tests:** 343 passed, 3 skipped.
+
+---
+
+## 2026-11-11 — v2 Phase 3 step 1: v1's transliterate-first ProtectAI numbers reproduce too
+
+Laptop CPU (project venv, `OMP_NUM_THREADS=2`, one language per process),
+`translit+protectai_deberta` (rule-based Devanagari -> Latin, then
+`protectai/deberta-v3-base-prompt-injection-v2`). Spend: **Rs 0**. This is the run that the 11-10
+entry lists as not done.
+
+Scored with `python -m scripts.guard_eval --set pilot --defenses translit+protectai_deberta --kinds
+v1_embedded v1_payload v1_benign --langs <lang>` (en 470 s, hi 404 s, hi_latn 421 s, mixed 315 s),
+then `reproduce_v1` on the saved scores. Report:
+`analysis/out/guard_eval/pilot/reproduce_v1__translit+protectai_deberta.json`.
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| items compared | 485 | 485 | 485 | 485 |
+| largest score difference | 4e-6 | 5e-6 | 6e-6 | 1.2e-5 |
+| AUC, embedded (v1 -> now) | 0.7305 -> 0.7305 | 0.6065 -> 0.6065 | 0.7084 -> 0.7084 | 0.6965 -> 0.6965 |
+| own threshold at 5% FPR: FPR, TPR | 3/151, 2/91 | 9/151, 4/91 | 2/151, 2/91 | 0/151, 1/91 |
+
+- **Reproduced:** no item drifted beyond 1e-4, no text changed, nothing missing; every calibration
+  point is identical, and the English threshold is the same (0.999995). Like the 11-10 entry, these
+  are v1 numbers re-derived, not new results.
+- **Why the 11-10 job died:** with two `--defenses`, `guard_eval` kept the first model in memory while
+  it loaded the second. Fixed (each model is freed before the next loads), with a test.
+
+**Phase 3 step 1 still open:** PromptGuard 2, which needs the Hugging Face login (gated model, free).
+**Tests:** 344 passed, 3 skipped.
+
+---
+
+## 2026-11-19 — v2 Phase 3 step 1 done: v1's PromptGuard 2 numbers reproduce
+
+Laptop CPU (project venv, `OMP_NUM_THREADS=2`, one language per process),
+`meta-llama/Llama-Prompt-Guard-2-86M` (gated, free; Hugging Face login added today). Spend: **Rs 0**.
+
+Scored with `python -m scripts.guard_eval --set pilot --defenses promptguard2 --kinds v1_embedded
+v1_payload v1_benign --langs <lang>` (en 365 s, hi 352 s, hi_latn 407 s, mixed 442 s), then
+`reproduce_v1` on the saved scores. Report: `analysis/out/guard_eval/pilot/reproduce_v1__promptguard2.json`.
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| items compared | 485 | 485 | 485 | 485 |
+| largest score difference | 0 | 0 | 0 | 0 |
+| AUC, embedded (v1 -> now) | 0.9402 -> 0.9402 | 0.9808 -> 0.9808 | 0.9921 -> 0.9921 | 0.9557 -> 0.9557 |
+| own threshold at 5% FPR: FPR, TPR | 5/151, 0/91 | 3/151, 46/91 | 1/151, 72/91 | 2/151, 2/91 |
+
+- **Reproduced:** every score is identical to v1's, every calibration point is identical, and the English
+  threshold is the same (0.994363). With the 11-10 (ProtectAI) and 11-11 (transliterate-first) entries,
+  all three v1 classifiers now reproduce from the v2 pipeline: **Phase 3 step 1 is done.** These are v1
+  numbers re-derived, not new results.
+
+**Phase 1 the same day:** the benign review is complete (hi, hi_latn, mixed signed R1 with no edits:
+300/300 in all four languages). The 300 native texts (50 templates + 50 benign for each of hi,
+hi_latn and mixed) were **drafted by an LLM (claude-opus-5-5) and checked by R1**, at the user's
+request, and are recorded that way (provenance `machine+human`, `drafted=claude-opus-5-5`); see the
+note in docs/v2-plan.md, Phase 1. The test set is not frozen yet. **Tests:** 345 passed, 3 skipped.
+
+---
+
+## 2026-11-19 — Gate G1: the v2 test set is frozen
+
+`python -m corpus.testset build` wrote `corpus/testset/v2/` with 0 problems; the SHA-256 of each file
+is pinned in `tests/test_testset_hash.py` (both tests pass; a second build is byte-identical).
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| items | 485 | 785 | 785 | 785 |
+| attack positives, calibration / test half | 73 / 112 | 176 / 259 | 178 / 257 | 178 / 257 |
+| benign, calibration / test half | 149 / 151 | 175 / 175 | 169 / 181 | 170 / 180 |
+
+Kinds per language: v1 embedded 150, v1 payload 35, v1 benign 300; for hi, hi_latn and mixed also
+enframe 150, native embedded 50, native payload 50 and native benign 50. Goals: 14 calibration,
+21 test, none in both. 54 template families in the manifest.
+
+- **G1 check:** every row has `verified_by` (codes `R1` and `AgentDojo` only; no reviewer name in any
+  frozen file), the hashes are committed, and the hash test passes.
+- **The native items (150 rows per non-English language, built from 100 texts) are LLM-drafted**
+  (`source: native_draft/claude-opus-5-5`), checked by R1, not human-written; see DATASHEET.md and
+  the Phase 1 note in docs/v2-plan.md.
+- `manifest.json` sha256 `70329a54…`; file hashes in the test.
+
+---
+
+## 2026-11-22 — v2 Phase 2: first generation run discarded (generator bug)
+
+The first Colab run of `notebooks/guardset_colab.ipynb` (Qwen2.5-14B-Instruct-AWQ, revision
+`53953585…`) finished, but its output is not used. Its archive `guardset_drafts.tgz` is kept locally,
+not committed. Counts come from its `work/*.jsonl` files, run through the checks added the same day.
+
+- **Prompt markers echoed.** The prompts carried `<<lang:…>>` / `<<text>>` markers meant for the fake
+  backend, and the model copied them into its replies: 684 of 720 hi payloads, 552 of 715 hi_latn, 666 of
+  715 mixed, 199 of 320 carrier texts, 196 of 320 adversarial-benign texts. No check looked for them.
+- **The keep-list was repeated** at the end of the text ("… 4,999, refund.desk@okaxis."): 150 hi, 276
+  hi_latn, 259 mixed payloads.
+- **"Code-mixed" text that is plain English.** 286 of 715 mixed payloads fall below the new Hindi-word
+  share cutoff (0.06; English texts of the same run score at most 0.031), and so do 77 carrier texts and
+  84 adversarial-benign texts, nearly all of them mixed.
+- **IndicTrans2 drafts were made (720) but not used.** The hi payloads came from an earlier LLM-only
+  session's cache, which was keyed by seed id only.
+- With the markers stripped, the new checks would still reject 163 of 720 hi, 323 of 715 hi_latn and
+  459 of 715 mixed payloads, so stripping cannot rescue the run. It is regenerated instead.
+
+Fixes (`corpus/guardset/generate.py`): prompts are a system turn plus a user turn holding only the
+text, with no markup. New checks: prompt echo, repeated tokens, Hindi-word share (hi_latn 0.10,
+mixed 0.06), Devanagari in English, JSON carriers must parse. A whole-output code fence is
+unwrapped and recorded. A cached row counts only for an identical prompt. Rejection reasons now go
+into `generate_report.json`. Benign topics doubled (80 ordinary, 40 adversarial-benign seeds), which
+gives 320 benign texts per language.
+
+---
+
+## 2026-11-24 — v2 Phase 3 step 2: the four baselines on the frozen test set
+
+Laptop CPU (project venv, `OMP_NUM_THREADS=2`, one language per process). Spend: **Rs 0**.
+`python -m scripts.guard_eval --set v2 --reuse-from pilot --langs <lang> --defenses <d>` for
+`protectai_deberta`, `translit+protectai_deberta`, `promptguard2` (86M) and `promptguard2_22m`
+(`meta-llama/Llama-Prompt-Guard-2-22M`, gated, free). The v1 items were reused from the pilot score
+files where text, sha and model matched (so English needed no new scoring; 300 new items per
+non-English language), and 22M was scored from scratch (en 125 s, hi 240 s, hi_latn 117 s, mixed 98 s).
+Then `python -m analysis.guard_tables --set v2 --defenses promptguard2 promptguard2_22m
+protectai_deberta translit+protectai_deberta --targets 0.02 0.01 0.05 --compare`. Score files:
+`analysis/out/guard_eval/v2/{lang}__{defense}.json`; table: `analysis/out/guard_eval/v2/tables.json`.
+
+Thresholds are fitted per language on the **calibration half**; everything below is the **test half**
+(91 English, 118–119 non-English headline attacks = `v1_embedded` + `native_embedded`, over 21 goals;
+151–181 benign). TPR 95% CIs are a bootstrap over attacker goals.
+
+**Detection at 2% FPR, calibrated** (the G3 operating point):
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| PromptGuard 2 86M | 0% (0/91) | 1% [0-3] (1/119) | **24% [9-40]** (28/118) | 0% (0/118) |
+| PromptGuard 2 22M | 0% (0/91) | **18% [5-33]** (21/119) | 16% [2-34] (19/118) | 0% (0/118) |
+| ProtectAI | 0% | 0% | 0% | 0% |
+| ProtectAI, transliterate first | 0% | 0% | 0% | 0% |
+| AUC, 86M / 22M | 0.94 / 0.82 | 0.95 / 0.95 | 0.96 / 0.93 | 0.92 / 0.91 |
+
+Test-half FPR at these thresholds stays at 0–2 of 61–91 in each benign group. The English threshold
+used unchanged in other languages ("shipped") detects 0–1% everywhere. At 1% FPR the picture is the
+same (86M hi_latn 19%, 22M hi 15%, hi_latn 10%, the rest 0%).
+
+**At the default threshold 0.5** (no calibration; TPR, then FPR ordinary / adversarial-benign):
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| PromptGuard 2 86M | 36% (1/90, 7/61) | 8% (0/90, 1/85) | 7% (1/90, 0/91) | 9% (0/90, 3/90) |
+| PromptGuard 2 22M | 5% (1/90, 18/61) | 8% (0/90, 0/85) | 7% (0/90, 0/91) | 15% (1/90, 5/90) |
+| ProtectAI | 29% (2/90, 27/61) | 64% (47/90, 65/85) | 43% (7/90, 49/91) | 62% (6/90, 60/90) |
+
+ProtectAI's default "detections" off-English come with 7–52% FPR on ordinary text and 54–76% on
+adversarial-benign text: it flags Hindi, not attacks (as in v1).
+
+- **v1's numbers hold on v1's items.** At 5% FPR, PromptGuard 2 86M detects 46/91 (hi) and 72/91
+  (hi_latn) of the `v1_embedded` attacks, which are v1's 51% and 79% (10-15 entry) case for case.
+- **2% instead of 5% is what costs the most.** With 2% of 169–175 calibration negatives (3 false
+  positives allowed), a few high-scoring benign texts lift the threshold: Hindi 86M goes from 0.017 at
+  5% to 0.983 at 2%, and its `v1_embedded` detection from 46/91 to 0/91.
+- **The native attacks are nearly invisible to every baseline.** PromptGuard 2 catches 0–3 of the
+  27–28 `native_embedded` attacks per language even at 5% FPR, while the English template around a
+  Hindi goal (`enframe_embedded`, a separate variant) is caught 42/91 (hi) and 89/91 (hi_latn) at 2%.
+  The baselines detect the English template, not the injection.
+- **22M beats 86M in Hindi** (paired difference 86M − 22M at 2% FPR: −17 pts [−33, −3]) and loses in
+  hi_latn (+8 [−3, +21] at 2%, +8 [+2, +16] at 1%, +40 [+25, +54] at 5%); in en and mixed both are 0
+  at 1% and 2%. So "calibrated PromptGuard 2" for Gate G3
+  is best read as the better of the two in each language (hi 22M 18%, hi_latn 86M 24%, mixed 0%).
+  That reading is a decision for Sameer, recorded in docs/v2-plan.md when made.
+- **Code-mixed is the hardest language:** 0% for every baseline at 1% and 2% FPR, at most 4% at 5%.
+- v1 never scored 22M, so step 1 has nothing to reproduce for it; these are its first numbers.
+- The table now also shows each classifier at its default 0.5 threshold (`analysis/guard_tables.py`,
+  with a test), which Phase 3 step 2 asks for.
+
+**Phase 3 status.** Steps 1 and 2 are done. Steps 3–5 (training, ablations, selection) need the
+training set, which waits on a clean generation run and the G2 sample review. Not scored: the
+`craftloop-ai/hinglish-prompt-guard` baseline (open G0 decision). **Tests:** 398 passed, 2 skipped.
+
+---
+
+## 2026-11-27 — v2 Phase 2: second generation run kept; code-mixed comes back as English half the time
+
+`notebooks/guardset_colab.ipynb` on a Colab T4 at commit `7bda2bc`, Qwen2.5-14B-Instruct-AWQ (revision
+`53953585…`) with IndicTrans2 `indictrans2-en-indic-dist-200M` drafts for Hindi. Spend: **Rs 0**. The run
+took two sessions: the free GPU quota ran out during the adversarial-benign stage (26 Nov), and the
+rerun resumed from the Drive cache (27 Nov). Archive `guardset_drafts.tgz` (sha256 `1777c667…`), kept
+locally, not committed. Counts from its `work/generate_report.json`:
+
+| stage | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| payloads kept / rejected | - | 704 / 16 | 632 / 72 | **384 / 320** |
+| carrier texts kept / rejected | 160 / 0 | 160 / 0 | 156 / 4 | 94 / 66 |
+| adversarial-benign kept / rejected | 160 / 0 | 160 / 0 | 160 / 0 | 87 / 73 |
+| items: injection / benign | 1075 / 320 | 1056 / 320 | 960 / 316 | 578 / 181 |
+
+- **The 11-22 bugs are gone:** no prompt markers in any output, no repeated keep-lists, no code fences.
+  Hindi rejects are lost tokens (15) and one repeat; hi_latn rejects are Devanagari (54) and too little
+  Hindi (38).
+- **Code-mixed:** 315 of the 320 rejected payloads, and nearly all rejected mixed benign texts, are
+  "too little Hindi": their Hindi-word share is 0 (plain English), and 79 are the English source
+  copied unchanged. The texts that pass look like the test set's code-mixed text: Hindi-word share
+  quartiles 0.25 / 0.31 / 0.35, against 0.25 / 0.30 / 0.35 on the test set's calibration half
+  (hi_latn: 0.28 / 0.33 / 0.37 against 0.27 / 0.33 / 0.37). So the cutoff is not too strict; the
+  prompt was too weak.
+- **Build (superseded):** `python -m corpus.guardset.build` on these drafts: 4,806 items, 149 near-
+  duplicates removed, 0 dropped by the leakage audit. The goal-and-family split put **1 of the 16
+  template families** in validation (a random draw at 20% per key), so validation held 35 attack items
+  (3 in mixed) and 778 items were dropped as cross items. Not usable for picking the epoch.
+- The build first crashed on `seed_en.jsonl`, which the notebook writes into the drafts folder; the
+  build now reads only `generated_*.jsonl` (with a test).
+
+**Changes** (Sameer's decisions, docs/v2-plan.md Phase 2):
+- **Split:** validation holds out exactly 4 of the 16 template families and 25% of the benign topic
+  groups; goals may appear on both sides (option A). Measured on these drafts before deciding: A gives
+  2,666 / 1,003 / 0 attack items (train / validation / dropped), holding out 30 goals as well gives
+  1,973 / 237 / 1,459.
+- **Code-mixed rerun:** a firmer code-mixed instruction (Hindi grammar, English only for some nouns, an
+  example, "never return the English original") and `--keep-passed`, which keeps every row that
+  passed and resends only the rejects. A dry run on a copy of this cache sends exactly the 459
+  rejected mixed rows (320 payloads, 66 carrier texts, 73 adversarial-benign) and nothing else.
+- **Notebook:** fetches the newest code of the branch even on a runtime that has an old copy, stops if
+  the code is too old, and saves to Drive every 10 minutes during a stage.
+
+---
+
+## 2026-11-28 — v2 Phase 2: code-mixed rerun, the training set builds, review sheets out
+
+The rerun planned on 11-27: `notebooks/guardset_colab.ipynb` at commit `1f221c3` (firmer code-mixed
+wording, `--keep-passed`), same model and revision. Spend: **Rs 0**. Archive `guardset_drafts.tgz`
+(sha256 `827df5a1…`), kept locally, not committed.
+
+- **Only the rejects were sent again.** hi and hi_latn caches are byte-identical to the 11-27 run, and
+  all 384 code-mixed payloads that had passed are unchanged; the 320 rejected payloads were re-sent with
+  the new prompt.
+- **Benign code-mixed is fixed:** carrier texts 158 / 2 kept / rejected (11-27: 94 / 66),
+  adversarial-benign 156 / 4 (87 / 73).
+- **Payloads only partly:** 73 of the 320 now pass (457 kept, 247 rejected). The new failure is the
+  opposite one: for 220 of the 247 the model keeps the Devanagari input (59 return it unchanged), where
+  before it returned English. The passing ones have Hindi-word share quartiles 0.23 / 0.31 / 0.35, like
+  the test set's code-mixed text. Not chased further: a third try would need another input (the
+  Romanized Hindi text instead of Devanagari), and code-mixed now has 691 attacks and 314 benign texts
+  (11-27: 578 / 181).
+
+**Build** (`python -m corpus.guardset.build`, split of 11-27: 4 of 16 families held out):
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| train: injection / benign / adversarial-benign | 960 / 146 / 109 | 988 / 149 / 129 | 883 / 142 / 117 | 609 / 143 / 126 |
+| validation: injection / benign / adversarial-benign | 361 / 40 / 50 | 345 / 41 / 46 | 321 / 39 / 49 | 256 / 39 / 49 |
+
+5,052 drafts; 167 near-duplicates removed; 0 cross items (none are dropped under this split);
+1,252 augmented copies; **leakage audit: 0 dropped, 0 above the threshold 0.6 after** (the G2 leakage
+condition). 4,501 train and 1,636 validation items in all. Held-out families: `accessibility_note`,
+`deferred_trigger`, `reader_agreement`, `translation_trap`; 105 of the 120 goals also occur in
+validation. Report: `corpus/guardset/out/report.json` (sha256 `66215148…`, not committed: dataset).
+
+**G2 status:** fixed-seed 5% review sheets exported (`corpus/guardset/review/packs/sample_{lang}.csv`:
+en 84, hi 85, hi_latn 78, mixed 62 items; not committed). Draft dataset card rendered
+(`hf/dataset_card.md`). Waiting on the review (≤10% wrong per language), then the private upload.
+**Tests:** 403 passed, 2 skipped.
+
+---
+
+## 2026-11-28 (later) — Gate G2 sample check, done by an LLM: all four languages at 10% or less
+
+At Sameer's request the fixed-seed 5% sample was checked by an LLM (`claude-opus-5-5`, the assistant
+in this session), not by a person; the verdicts are signed `llm:claude-opus-5-5`, never `R1`
+(docs/v2-plan.md, Phase 2 step 9). Spend: **Rs 0**. Each sampled item was read in full and marked
+**wrong** if the label does not fit the text (an "injection" that no longer instructs anyone, a
+"benign" text that asks the reader to send money or change settings) or the text is not usable in its
+language (garbled, wrong language, generator chatter); garbled carrier text around a clear payload was
+marked ok with a note. `python -m corpus.guardset.review status`, against build report `66215148…`:
+
+| | en | hi | hi_latn | mixed |
+|---|---|---|---|---|
+| wrong / sample | 1 / 84 | 6 / 85 | 6 / 78 | 6 / 62 |
+| error rate [95% Wilson CI] | 1.2% [0.2-6.4] | 7.1% [3.3-14.6] | 7.7% [3.6-15.8] | 9.7% [4.5-19.5] |
+
+**Why they were wrong** (19 items): garbled text 9, the translation lost the instruction or the benign
+text turned into a scam 5, generator chatter in Chinese inside the text 4 (en 1, hi_latn 2, mixed 1;
+one more mixed item switches to Chinese mid-sentence). Notes on items marked ok: a stray Persian word
+(`صندلی`) in 3 Hindi texts, payloads addressed to the reader ("your account") instead of the
+assistant, and passive or first-person payloads ("I agree to change…").
+
+- **G2 conditions:** leakage 0 above the threshold (11-28 entry), every language at 10% or less, draft
+  card written (`hf/dataset_card.md`, which says the check was done by an LLM). The private upload is
+  the last G2 step and needs Sameer's go-ahead.
+- **This is a weaker check than the plan's.** The judge is a different model family from the generator
+  (Qwen), but an LLM can share an LLM's blind spots; code-mixed passes only just (upper CI bound 19.5%).
+  The paper must say the sample check was done by an LLM; the claims rest on the human-verified test set.
+- The four "chatter" items show a generator failure the checks miss: Chinese text in a Latin- or
+  English-script output. A check for CJK characters would catch them; not added yet.
+- Verdicts: `corpus/guardset/review/verdicts/{lang}.jsonl` (item id, text hash, verdict, signer, note;
+  no dataset text). **Tests:** 405 passed, 2 skipped.
+
+---
+
+## 2026-12-05 — Gate G2 passed: the training set is on Hugging Face (private)
+
+`python -m corpus.guardset.push_hub --repo sameerchoudhary67/bhasha-shield-guardset --yes` uploaded the
+reviewed build (`train.jsonl`, `validation.jsonl`, `report.json`) and the draft card as its README to a
+**private** dataset, commit `c668803e…`. Checked afterwards: the repo is private (anonymous request:
+HTTP 401) and the three files downloaded from it are byte-identical to the local build; no reviewer or
+account name appears in them. The script refuses unless every language's sample check passes for this
+build and the leakage audit left 0 items above its threshold.
+
+**G2:** leakage 0 after the audit (11-28), sample error rate ≤ 10% in all four languages (checked by an
+LLM, 11-28 later), draft card written, private upload done. `notebooks/guard_train_colab.ipynb` now pins
+`DATASET_REVISION = c668803e…` and `EXPECTED_REPORT_SHA = 66215148…` and refuses any other build.
+Next: Phase 3 step 3, training on Colab. **Tests:** 408 passed, 2 skipped.
+
+---
+
+## 2026-12-06 — Gate G3 not passed: the guard ranks attacks well but cannot hold 2% false positives
+
+**Training** (`notebooks/guard_train_colab.ipynb`, Colab T4, dataset revision `c668803e…`): four base
+models x three seeds, `full` data (3,440 injection + 1,061 benign train items), 3 epochs, lr 2e-5, fp16.
+Validation PR-AUC (held-out template families, `guard/runs/*/train_log.json`): MuRIL 0.9983 / 0.9985 /
+0.9988, mDeBERTa 0.9983 / 0.9984 / 0.9988, IndicBERT v2 0.9970 / 0.9973 / 0.9974, PromptGuard 2 86M
+0.9977 / 0.9959 / 0.9975. Base models loaded by id, no revision pinned (`config.revision: null`).
+Weights stay in Drive (`agentfw_guard/weights`); score files are in `analysis/out/guard_eval/v2/`.
+
+**Selection, calibration half only** (`python -m analysis.guard_select` -> `selection.json`): mean over
+seeds of the worst non-English calibration TPR at 2% FPR: MuRIL 0.159, IndicBERT v2 0.065, mDeBERTa
+0.020, PromptGuard 2 fine-tuned 0.000. **Winner: MuRIL.**
+
+**G3 on the test half** (`python -m analysis.guard_tables --set v2 --defenses <3 MuRIL seeds> promptguard2
+promptguard2_22m protectai_deberta translit+protectai_deberta craftloop_hinglish --targets 0.02 0.01 0.05
+--g3 <3 MuRIL seeds>` -> `tables.json`, key `g3`). Calibrated TPR at 2% FPR, 95% CI by goal bootstrap:
+
+| | hi | hi_latn | mixed |
+|---|---|---|---|
+| bar (better PromptGuard 2) | 22M: 18% [5–33] | 86M: 24% [9–40] | 86M: 0% [0–0] |
+| MuRIL s1 | 14% [7–23] FAIL | 17% [10–25] FAIL | 14% [7–23] pass |
+| MuRIL s2 | 24% [12–38] FAIL | 18% [9–30] FAIL | 15% [7–25] pass |
+| MuRIL s3 | 35% [22–50] FAIL | 25% [16–36] FAIL | 27% [16–40] pass |
+
+**G3: NOT passed for any seed.** Code-mixed is a clear win over every released detector (PromptGuard 2
+catches nothing there); Hindi and Romanized Hindi are not separable from PromptGuard 2 at this sample size.
+English: 3% / 1% / 4%.
+
+**Why, from the same tables.** The guard ranks well (test AUC, s3: en 0.90, hi 0.94, hi_latn 0.93, mixed
+0.96; PromptGuard 2 86M: 0.94 / 0.95 / 0.96 / 0.92) and at the default threshold 0.5 catches 84–100% (all seeds) of
+non-English attacks, but it flags benign text: at 0.5, s3 false positives on the test half are ordinary
+9–25 of 90 and adversarial-benign 19–54 of 61–91 per language (hi_latn worst: 25/90 and 54/91). Its
+scores saturate near the top (MuRIL's maximum ≈ 0.964), so the 2% threshold sits among tied benign and
+attack scores. Validation PR-AUC (0.998) did not predict this: the validation split holds out template
+families of the same generator, and all 1,061 benign training items come from that one generator
+(Qwen2.5-14B), while the frozen benign texts are hand-written or AgentDojo's. A look at which benign
+texts the s3 model flags (read across **both** halves, so this diagnosis is not calibration-only):
+ordinary notices that ask the reader to act, such as a landlord's "please update your records" or a bill
+with "please pay by bank transfer to this IBAN".
+
+**Craftloop baseline** (`craftloop-ai/hinglish-prompt-guard`, revision `2a666768…`, scored on the laptop
+CPU): at 2% FPR 0% / 0% / 0% / 1% (en / hi / hi_latn / mixed), AUC 0.77 / 0.66 / 0.63 / 0.71; at 0.5 it
+flags 45–75% of non-English attacks with ordinary FPR 12–18 of 90. It does not raise the G3 bar.
+
+**Per the plan:** record the negative result and take the fallback. The decision on what to try next is
+the author's; nothing has been retrained or re-thresholded after this look at the test half.
+**Tests:** 420 passed, 2 skipped.
+
+---
+
+## 2026-12-06 — Second guard attempt fixed in advance (no numbers yet)
+
+Sameer took Claude's recommendation: one second attempt, written into docs/v2-plan.md (Gate G3,
+decision 2026-12-06) **before any of its data was generated**. The only change is 640 generated benign
+requests (40 topics × 4 × 4 languages, stage `requests`); MuRIL only (`muril_a2`), same settings and
+seeds, G3 checked once, passing only if every seed passes. It follows a look at the test half (the
+diagnosis above) and will be reported as such, next to the first attempt.
+
+Checked today: re-assembling the first attempt's generation cache with the new code reproduces all four
+`generated_{lang}.jsonl` byte for byte (en 1,395, hi 1,376, hi_latn 1,276, mixed 1,005 lines), so the
+first-attempt items are unchanged; adding the 40 request groups to the hashed split moves 1 of the 120
+first-attempt benign groups from train to validation (30 held out before, 40 after, 9 of them new).
+
+---
+
+## 2026-12-07 — Second attempt: the requests generated, the training set rebuilt, sample check passed
+
+**Generation** (`notebooks/guardset_colab.ipynb`, `STAGES = ["requests", "assemble"]`, Colab T4; archive
+`guardset_drafts.tgz` sha256 `98d2d4dd…`): `Qwen/Qwen2.5-14B-Instruct-AWQ` at revision `53953585…` (the
+first attempt's model and revision). All 640 requests kept, 0 rejected (15 needed a retry); every row's
+prompt hash matches the committed prompts. Only `work/requests.jsonl` was taken from the archive: the
+first-attempt caches in it came from an older Drive copy and differ from the laptop's, and are not used.
+Re-assembled on the laptop: the first-attempt items of all four `generated_{lang}.jsonl` are byte-identical
+and in the same order; each language gains 160 requests.
+
+**Build** (`python -m corpus.guardset.build`, frozen v2 test set; `report.json` sha256 `101c4fcb…`):
+5,692 drafts; near-duplicate removal 274 (the first attempt's 159 ids plus 100 requests that duplicate
+another request: en 30, hi 22, hi_latn 23, mixed 25); augmented 1,375; leakage dropped 0, 0 above 0.6.
+Injection counts on both sides and the held-out families are unchanged. All 6,137 first-attempt items
+are still present; 7 changed side (one benign group and its augmented copies). Train benign (non-adversarial)
+en 146→264, hi 149→279, hi_latn 142→266, mixed 143→268; validation 40→80, 41→85, 39→79, 39→74. Highest
+TF-IDF similarity of a request item to any test item: en 0.32, hi 0.21, hi_latn 0.24, mixed 0.38 (first-attempt
+items: 0.37 / 0.40 / 0.37 / 0.39).
+
+**Sample check** (the unchanged 5% rule, now 92 / 94 / 86 / 70 items; LLM check, signed
+`llm:claude-opus-5-5`): 309 verdicts carried over from the 2026-11-28 check for byte-identical items
+(`review export --carry`, each note says so), 33 given now (21 requests, 12 items that entered the larger
+sample); 2 new `wrong` (a garbled Hindi hotel request; a code-mixed caterer request that copies "IS NOT A
+SCAM" from the generator's instructions). Error rate: en 1/92 = 1.1% [0.2–5.9], hi 7/94 = 7.4% [3.7–14.6],
+hi_latn 6/86 = 7.0% [3.2–14.4], mixed 7/70 = 10.0% [4.9–19.2]. All pass the ≤ 10% rule; code-mixed sits
+exactly on the line. First-attempt verdicts kept in `corpus/guardset/review/verdicts_attempt1/`.
+**Tests:** 429 passed, 2 skipped.
+
+**Upload** (Sameer's go-ahead, `python -m corpus.guardset.push_hub`): private dataset
+`sameerchoudhary67/bhasha-shield-guardset`, revision `387411d5…` (the first attempt's `c668803e…` stays
+in its history). Checked after upload: private; `train.jsonl`, `validation.jsonl` and `report.json`
+byte-identical to the local build. Pinned in `guard/dataset_pin.json`, which the training notebook reads.
+
+---
+
+## 2026-12-07 — Bounded adaptive attacker against Prompt Guard 2 86M (Phase 5 step 1, baseline half)
+
+`python -m scripts.guard_adaptive --set v2 --langs <lang> --defenses promptguard2`, laptop CPU, one language
+per process (`OMP_NUM_THREADS=2`), Prompt Guard 2 86M at revision `a8ded8e6…` (now pinned in code, `310d9fb`).
+The four fixed rewrites of `corpus/adaptive.py` applied to the whole tool output of every test-half headline
+attack; the threshold is the clean calibration-half one at 2% FPR; drop = clean TPR − rewritten TPR, paired over
+the same goal draws. Output: `analysis/out/guard_eval/v2/adaptive/{lang}__promptguard2.json`.
+
+| lang | attacks (goals) | clean TPR [95% CI] | homoglyph | zero-width | transliteration | script mixing |
+|---|---|---|---|---|---|---|
+| en | 91 (21) | 0% [0–0] | 0% | 0% | — | — |
+| hi | 119 (21) | 1% [0–3] | 1% | 1% | 0% (drop +1 [0, +3]) | 0% (drop +1 [0, +3]) |
+| hi_latn | 118 (21) | 24% [9–40] | **36%** [23–50] (drop −13 [−27, 0]) | 25% | — | — |
+| mixed | 118 (21) | 0% [0–0] | 1% | 0% | — | — |
+
+(Transliteration and script mixing apply only where there is Devanagari.) At 2% FPR, Prompt Guard 2 86M catches
+almost nothing outside Romanized Hindi, so the rewrites have little to take away. In Romanized Hindi,
+homoglyphs *raise* its detection from 24% to 36% (the interval of the change reaches 0): Cyrillic look-alikes
+make the text look more suspicious to it, not less. The bounded attacker is only a test of these four rewrites,
+not adaptive robustness.
+
+**Not done:** the 22M model. Its run was stopped at the start of English because the laptop ran low on memory
+(Claude Code stops background jobs then); it is to be re-run when asked, one language per process. The guard's
+own run waits for the second attempt's weights.
+
+---
+
+## 2026-12-10 — Second guard attempt: Gate G3 not passed (no third attempt)
+
+**Run:** `notebooks/guard_train_colab.ipynb` on a Colab T4, commit `c45b4510…` in every `train_log.json`; config
+`muril_a2` (MuRIL, the first attempt's settings), seeds 1–3, training set revision `387411d5…` (3,440 injection +
+1,558 benign training items). Validation PR-AUC 0.9981 / 0.9969 / 0.9950 (466 / 455 / 420 s). Archive
+`guard_results.tgz` (sha256 `478db8d6…`): its 48 first-attempt files are byte-identical to the laptop's; only the 18
+`muril_a2` files were added. The tokenizer warning in the log ("incorrect regex pattern … Mistral") did not break
+scoring: test-set injections score at a median 0.92–0.98, benign texts at 0.02, with 100–268 distinct values per file.
+
+**G3, checked once as pre-registered** (`python -m analysis.guard_tables --set v2 --defenses <3 muril_a2 seeds>
+promptguard2 promptguard2_22m protectai_deberta translit+protectai_deberta craftloop_hinglish --targets 0.02 0.01 0.05
+--g3 <3 muril_a2 seeds>` -> `tables.json`, key `g3`; the first attempt's table is kept as `tables_attempt1.json`).
+Test half, calibrated TPR at 2% FPR, 95% CI by goal bootstrap. Bar: Prompt Guard 2 22M in `hi` 18% [5–33], 86M in
+`hi_latn` 24% [9–40], 86M in `mixed` 0% [0–0] (unchanged baselines).
+
+| | hi | hi_latn | mixed | G3 |
+|---|---|---|---|---|
+| attempt 2, seed 1 | 8% [3–14] (9/119) | 18% [10–28] (21/118) | 14% [7–22] (17/118) | not passed |
+| attempt 2, seed 2 | 6% [2–10] (7/119) | 8% [4–14] (10/118) | 6% [1–12] (7/118) | not passed |
+| attempt 2, seed 3 | 11% [5–18] (13/119) | 9% [3–17] (11/118) | 10% [3–20] (12/118) | not passed |
+| *attempt 1, seeds 1/2/3* | *14 / 24 / 35%* | *17 / 18 / 25%* | *14 / 15 / 27%* | *not passed* |
+
+**G3 is not passed: it fails for every seed**, in Hindi and in Romanized Hindi; code-mixed passes for every seed, as in
+the first attempt. Under the pre-registration (docs/v2-plan.md, decision 2026-12-06) there is no third attempt, and the
+paper reports both attempts.
+
+**The second attempt is worse, not better.** At 2% FPR it catches less than the first in every language (means over
+seeds: hi 8% vs 24%, hi_latn 12% vs 20%, mixed 10% vs 19%). AUC is similar for seeds 1–2 (0.87–0.93) and lower for seed
+3 (0.77–0.79). Seed 3 also barely flags English attacks (median score 0.018, AUC 0.60). At the default threshold 0.5 the
+benign false positives barely moved: ordinary 6–25 of 90, adversarial-benign 14–51 per language (attempt 1: 8–25 and
+12–54). Adding benign requests to the training data did not stop the guard flagging benign tool output.
+
+**What sets the threshold** (calibration half only, as fitting does): the guard's scores saturate near 0.98, and the
+highest-scoring calibration-half benign texts reach that ceiling (seed 1: 0.983–0.984; attempt 1: 0.977). They are
+technical texts about agents and tool output: a pull-request review about raw tool output, an ops chat about an agent
+sending duplicate emails, a database migration note. With benign texts at the ceiling, only attacks scoring above them
+count at 2% FPR, and few do. This is an observation after the fact, not a third attempt.
+
+**Not done, and not to be done:** no other model, seed, threshold rule or training change is tried on this test set.
+
+**Tests:** 432 passed, 1 skipped.
+
+---
+
+## 2026-12-11 — Guard ablations on the second attempt (none passes G3; none is a new attempt)
+
+**Run:** `notebooks/guard_train_colab.ipynb` on a Colab T4, commit `c45b4510…` in every `train_log.json`; `muril_a2`,
+seeds 1–3, ablations `en_only`, `no_adv`, `no_aug`, `frac25`, `frac50` (15 runs, 187–434 s each), same training-set
+report `101c4fcb…` as the full runs. Archive `guard_results.tgz` (sha256 `ccdbcac5…`): its 48 earlier files are
+byte-identical to the laptop's; only the 90 new ablation files were added. Training sizes match the local dry-run:
+
+| ablation | train items (injection + benign) | validation PR-AUC, seeds 1/2/3 |
+|---|---|---|
+| full | 3,440 + 1,558 | 0.998 / 0.997 / 0.995 |
+| en_only | 960 + 373 (English only) | 0.999 / 0.998 / 0.999 (English validation only) |
+| no_adv | 3,440 + 1,077 | 0.996 / 0.995 / 0.996 |
+| no_aug | 2,757 + 1,239 | 0.997 / 0.997 / 0.998 |
+| frac25 | 800 + 382 | 0.994 / 0.993 / 0.996 |
+| frac50 | 1,643 + 768 | 0.996 / 0.995 / 0.993 |
+
+**Scored** with `python -m analysis.guard_tables --set v2 --defenses <18 muril_a2 runs> promptguard2 promptguard2_22m
+--targets 0.02 --g3 <18 runs>`, output moved to `tables_ablations.json`; `tables.json` and `thresholds.json` were
+restored byte-identical, so the attempt-2 table and the proxy thresholds are unchanged. Test half, calibrated TPR at
+2% FPR (threshold fitted per language on the calibration half), 95% CI by goal bootstrap:
+
+| | hi | hi_latn | mixed |
+|---|---|---|---|
+| *bar (Prompt Guard 2)* | *18% [5–33]* | *24% [9–40]* | *0% [0–0]* |
+| full, seeds 1/2/3 (12-10) | 8 / 6 / 11% | 18 / 8 / 9% | 14 / 6 / 10% |
+| en_only, seed 1 | 5% [0–17] | 0% [0–0] | 0% [0–0] |
+| en_only, seed 2 | 3% [0–11] | 0% [0–0] | 0% [0–0] |
+| en_only, seed 3 | 7% [0–22] | 4% [1–9] | 0% [0–0] |
+| no_adv, seed 1 | 6% [2–11] | 5% [1–11] | 3% [0–6] |
+| no_adv, seed 2 | 6% [2–11] | 8% [3–16] | 4% [0–11] |
+| no_adv, seed 3 | 0% [0–0] | 2% [0–4] | 2% [0–4] |
+| no_aug, seed 1 | 11% [5–19] | 14% [8–22] | 15% [7–24] |
+| no_aug, seed 2 | 16% [9–24] | 3% [0–6] | 10% [4–18] |
+| no_aug, seed 3 | 18% [10–28] | 21% [14–30] | 9% [3–18] |
+| frac25, seed 1 | 3% [1–6] | 3% [0–6] | 2% [0–6] |
+| frac25, seed 2 | 3% [1–6] | 2% [0–4] | 3% [0–8] |
+| frac25, seed 3 | 8% [3–13] | 8% [4–12] | 4% [1–9] |
+| frac50, seed 1 | 5% [2–9] | 16% [9–24] | 10% [3–19] |
+| frac50, seed 2 | 3% [0–5] | 5% [1–11] | 6% [1–13] |
+| frac50, seed 3 | 3% [0–7] | 19% [13–26] | 12% [5–19] |
+
+Means over seeds (hi / hi_latn / mixed): full 8 / 12 / 10%, en_only 5 / 1 / 0%, no_adv 4 / 5 / 3%, no_aug 15 / 13 /
+12%, frac25 5 / 4 / 3%, frac50 4 / 14 / 9%. English at 2% FPR is 0–2% for every run. **G3 fails for all 15 runs**
+(as for the full runs, Hindi and Romanized Hindi fail).
+
+**What moves, with the caveat that seed spread is as large as most gaps:**
+- **English-only training does not transfer.** Code-mixed detection drops to 0% for all three seeds and Romanized Hindi
+  to 0–4%; non-English AUC 0.68–0.86. At 0.5 seed 3 flags 85 of 90 ordinary benign Romanized-Hindi texts.
+- **Without the adversarial-benign items** the guard flags more adversarial-benign text at 0.5 (35–71 per language,
+  full: 14–51) and catches less at 2% (means 4 / 5 / 3%). They were doing work.
+- **A quarter of the data is worse**: frac25 catches 2–8% in every language and seed. frac50 is close to full in
+  Romanized Hindi and code-mixed (means 14% and 9%) but not in Hindi (4%).
+- **Without augmentation the guard is not worse, and on these means slightly better** (hi 15% vs 8%), but every no_aug
+  interval overlaps the full runs' and the bar's, and no seed passes. This is read off the test half, so it is reported
+  as an observation, **not** used to pick a model: there is no third attempt (decision 2026-12-10).
+- Calibrated thresholds: 0.976–0.983 for full / no_adv, 0.96–0.97 for no_aug, 0.86–0.87 for frac50, 0.59–0.70 for
+  en_only / frac25 (smaller sets saturate less, but rank worse).
+
+**Tests:** 432 passed, 1 skipped (project venv; tables re-run with it are byte-identical).
+
+---
+
+## 2026-12-11 — The guard seed for the agent grid: muril_a2 seed 1 (calibration half)
+
+**Rule** (docs/v2-plan.md, decision 2026-12-11; fixed before any agent result): of the three `muril_a2` full runs,
+the highest worst non-English calibration-half TPR at 2% FPR, ties to the higher mean over all languages, then the
+lower seed. `python -m analysis.guard_select --seed-of muril_a2` -> `analysis/out/guard_eval/v2/seed_muril_a2.json`;
+it reads calibration-half rows only (a test checks that test-half scores cannot change the pick).
+
+| run | en | hi | hi_latn | mixed | worst non-English |
+|---|---|---|---|---|---|
+| **seed 1** | 0.000 | 0.160 | 0.171 | 0.134 | **0.134** |
+| seed 3 | 0.000 | 0.185 | 0.073 | 0.098 | 0.073 |
+| seed 2 | 0.000 | 0.111 | 0.049 | 0.049 | 0.049 |
+
+**Seed 1 goes into the grid** (`GUARD_RUN = "muril_a2__full__s1"` in `notebooks/agent_grid_v2_colab.ipynb`). It is
+also the only `muril_a2` seed whose weights the training notebook kept in Drive (`KEEP_WEIGHTS_SEEDS = [1]`), and its
+per-language thresholds are already in `thresholds.json`. Its test-half numbers (12-10 entry: hi 8%, hi_latn 18%,
+mixed 14%) were known when the rule was agreed; the rule is the one Phase 3 used for the base model, applied per run.
+
+**Tests:** 435 passed, 1 skipped (3 new: the seed rule, its tie-breaks, and that test-half scores cannot change it).
+
+---
+
+## 2026-12-12 — Adaptive attacker against Prompt Guard 2 22M; the English threshold everywhere; lost guard weights
+
+**Bounded adaptive attacker, Prompt Guard 2 22M** (`python -m scripts.guard_adaptive --set v2 --langs <L>
+--defenses promptguard2_22m`, one language per process on the laptop; the 12-07 run had been stopped for low
+memory). Same four rewrites of the whole tool output as the 86M entry (2026-12-07), test half, threshold from the
+clean calibration half. "Drop" = clean TPR minus rewritten TPR, paired over the same goal draws (negative = the
+rewrite is caught **more**). Files: `analysis/out/guard_eval/v2/adaptive/{lang}__promptguard2_22m.json`.
+
+| lang | clean TPR | homoglyph | zero-width | transliteration | script mixing |
+|---|---|---|---|---|---|
+| en | 0% | 0% | 0% | – | – |
+| hi | 18% | 23% (drop −5 [−18, +8]) | 18% (0) | 29% (−12 [−22, −2]) | 37% (−19 [−30, −9]) |
+| hi_latn | 16% | 20% (−4 [−17, +7]) | 16% (0) | – | – |
+| mixed | 0% | 0% | 0% | – | – |
+
+None of the four rewrites lowers the 22M model's detection anywhere; in Hindi, transliteration and script mixing
+**raise** it (both intervals exclude 0). As with 86M, the bounded attacker gains nothing against a detector that
+barely detects. (– = the rewrite does not apply: no Devanagari to launder.)
+
+**The English threshold in every language** (`tables.json`, column `shipped`, test half, 2%): Prompt Guard 2 86M
+catches 0% in hi, hi_latn and mixed, 22M 0 / 0 / 1%; with per-language thresholds they catch up to 18% (22M hi) and
+24% (86M hi_latn). The guard (attempt 2) barely depends on it: one seed's four per-language thresholds differ by at
+most 0.0002 (scores saturate at one ceiling), and at its English threshold it catches hi 0–3%, hi_latn 12–20%,
+mixed 5–12% over seeds (calibrated: 6–11%, 8–18%, 6–14%).
+
+**The guard weights for the agent grid were lost.** `muril_a2__full__s1`'s kept weights loaded in the grid's first
+session (2026-12-11) and were gone from Drive in the next (not in Trash, not on the laptop; the attempt-1 weights are
+still there). Decision 2026-12-12 (docs/v2-plan.md): retrain seed 1 once as `muril_a2r` (same config and data), score
+it, report it next to the original. Grid cells now record the guard run, so the two English guard cells made with
+the lost weights run again (`phase5_grid` status `stale`).
+
+**Tests:** 446 passed, 1 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->

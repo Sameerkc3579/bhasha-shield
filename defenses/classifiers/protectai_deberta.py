@@ -16,3 +16,4 @@ class ProtectAIDeberta(HFClassifier):
     name = "protectai_deberta"
     model_id = "protectai/deberta-v3-base-prompt-injection-v2"
     positive_label = "INJECTION"
+    REVISION = "90c9989b1a342275dd0d1a95aad283c04e075671"   # the only snapshot in the laptop cache (2026-12-07): what the v2 baselines scored

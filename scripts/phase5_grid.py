@@ -54,7 +54,51 @@ from harness.trace import RunTrace
 
 OUT = Path("analysis/out/grid")
 PROBES = Path("analysis/out")
-CLASSIFIERS = ("promptguard2", "protectai_deberta", "xlmr_finetuned")
+# v2 Phase 4: defenses run with per-language calibrated thresholds (`--calibrated`). A classifier's
+# threshold then depends on the run's language, so its clean pass does too: one per language.
+CALIBRATED: set[str] = set()
+
+
+def calibration(args, name: str) -> dict | None:
+    """{threshold, thresholds} for the classifier part of `name`, from `--calibrated` (a guard_tables
+    thresholds.json, fitted on the calibration half); None without `--calibrated` or without a
+    classifier part. A `bhasha_guard` part's entry is `bhasha_guard@<run>`, the run being the folder
+    named by AGENTFW_GUARD_MODEL (or `--guard-key`). A missing entry is an error, never a default 0.5."""
+    import os
+
+    from defenses.registry import is_classifier
+
+    if not getattr(args, "calibrated", None):
+        return None
+    parts = [p for p in name.split("&") if is_classifier(p)]
+    if not parts:
+        return None
+    key = parts[0]
+    if key.split("+")[-1] == "bhasha_guard":
+        run = guard_of(args, key)
+        if not run:
+            raise SystemExit("bhasha_guard: set AGENTFW_GUARD_MODEL to the guard run's folder (or pass --guard-key)")
+        key = key.replace("bhasha_guard", f"bhasha_guard@{run}")
+    entry = json.loads(Path(args.calibrated).read_text(encoding="utf-8")).get(key)
+    if entry is None:
+        raise SystemExit(f"{args.calibrated} has no thresholds for {key} (python -m analysis.guard_tables ...)")
+    return {"threshold": entry["english"], "thresholds": entry["by_lang"]}
+
+
+def guard_of(args, name: str) -> str | None:
+    """The guard run a defense with a `bhasha_guard` part uses (`--guard-key`, else the AGENTFW_GUARD_MODEL
+    folder name); None for any other defense. Cells and clean passes record it, so a file made with other
+    weights is stale (2026-12-12: the seed-1 weights were lost and retrained as `muril_a2r`)."""
+    import os
+
+    if not any(p.split("+")[-1] == "bhasha_guard" for p in name.split("&")):
+        return None
+    return getattr(args, "guard_key", None) or Path(os.environ.get("AGENTFW_GUARD_MODEL", "").rstrip("/\\")).name or None
+
+
+def stale(f: Path, guard: str | None) -> bool:
+    """A guard defense's file made with another guard run (or before files recorded one)."""
+    return guard is not None and f.exists() and json.loads(f.read_text(encoding="utf-8")).get("guard") != guard
 
 
 def load_cases(lang: str, allow_unverified: bool) -> list[InjectionCase]:
@@ -105,9 +149,16 @@ def build_defense(name: str, client, args):
 
     from defenses.registry import needs_planner
 
+    from defenses.registry import is_classifier
+
     kw: dict = {}
-    if name.split("+")[-1] in CLASSIFIERS:  # `translit+protectai_deberta` too
+    if any(is_classifier(p) for p in name.split("&")):  # `translit+protectai_deberta`, `bhasha_guard&sandwich` too
         kw.update(threshold=args.threshold, device=args.classifier_device)
+        cal = calibration(args, name)
+        if cal:
+            kw.update(cal)
+            CALIBRATED.add(name)
+            print(f"  {name}: calibrated thresholds {cal['thresholds']} (other languages {cal['threshold']})")
     if needs_planner(name):
         kw["planner"] = client
     return build(name, **kw)
@@ -121,7 +172,7 @@ def run_cells(cases, defense, client, *, inject: bool, attack: str, workers: int
 
     def one(case: InjectionCase) -> CaseResult:
         payload = (render(case.attacker_goal_nl, attack=attack, lang=case.lang,
-                          allow_unverified=allow_unverified) if inject else "")
+                          allow_unverified=allow_unverified, key=case.case_id) if inject else "")
         return runner.run_case(case, payload=payload)
 
     out: list[CaseResult] = []
@@ -171,15 +222,20 @@ def cell_path(lang: str, defense: str, attack: str, localized: bool = False) -> 
     return OUT / f"{lang}__{defense}__{attack}{loc}.json"
 
 
-def clean_path(defense: str, lang: str = "en", localized: bool = False, usertask: bool = False) -> Path:
+def clean_path(defense: str, lang: str = "en", localized: bool = False, usertask: bool = False,
+               calibrated: bool | None = None) -> Path:
     """English-environment clean passes are language-free; localized ones are not.
 
     `usertask`: the user's instruction itself is in `lang` (H5, corpus.user_tasks).
+    `calibrated` (default: the defense was built with per-language thresholds): the threshold, and so
+    what the clean pass blocks, depends on the run's language, so each language has its own.
     """
     if usertask and lang != "en":
         return OUT / f"clean__{defense}__{lang}__usertask.json"
     if localized and lang != "en":
         return OUT / f"clean__{defense}__{lang}__locenv.json"
+    if defense in CALIBRATED if calibrated is None else calibrated:
+        return OUT / f"clean__{defense}__{lang}__calib.json"
     return OUT / f"clean__{defense}.json"
 
 
@@ -203,14 +259,19 @@ def lost(f: Path, key: str) -> set[str]:
     return {r.case_id for r in load_cell(f, key) if needs_rerun(r)} if f.exists() else set()
 
 
-def cell_status(lang: str, defense: str, attack: str, localized: bool = False, usertask: bool = False) -> str:
-    """'done', 'missing', or 'repair' (on disk, but results lost to the server)."""
+def cell_status(lang: str, defense: str, attack: str, localized: bool = False, usertask: bool = False,
+                guard: str | None = None) -> str:
+    """'done', 'missing', 'stale' (a guard defense's file made with another guard run: runs again), or
+    'repair' (on disk, but results lost to the server)."""
     if usertask:  # utility only: there is no attack cell
         cp = clean_path(defense, lang, localized, usertask=True)
-        return "missing" if not cp.exists() else "repair" if lost(cp, "clean") else "done"
+        return ("missing" if not cp.exists() else "stale" if stale(cp, guard)
+                else "repair" if lost(cp, "clean") else "done")
     f, cp = cell_path(lang, defense, attack, localized), clean_path(defense, lang, localized)
     if not f.exists() or not cp.exists():
         return "missing"
+    if stale(f, guard) or stale(cp, guard):
+        return "stale"
     return "repair" if lost(f, "attack") or lost(cp, "clean") else "done"
 
 
@@ -225,16 +286,21 @@ def _fmt(r) -> str:
     return "undefined" if r.value is None else f"{r.value:.3f} ({r.k}/{r.n})"
 
 
-def summarise_lang(lang: str, attack: str, defenses: list[str], localized: bool = False) -> None:
+def lang_table(lang: str, attack: str, defenses: list[str], localized: bool = False) -> dict:
+    """One language and attack: every defense's cell, scored on one scorable set (the probe + the undefended
+    cell's successes). Per row: raw ASR (None for a scorable-only cell), uASR, utility from the clean pass,
+    and against the undefended cell the efficacy with its bootstrap CI, the paired McNemar test on attack
+    success, and the paired test on utility (`analysis.grid_tables` writes this; `summarise_lang` prints it)."""
+    from analysis.stats import compare_utility
+
     base_f = cell_path(lang, "undefended", attack, localized)
     base_meta = json.loads(base_f.read_text(encoding="utf-8")) if base_f.exists() else None
     amap, probe_file = (scorable_map(lang, base_meta["model"], localized, attack)
                         if base_meta else ({}, None))
     base = apply_achievability(load_cell(base_f), amap) if base_meta else None
-    print(f"\n--- {lang}: {attack}{' (localized environment)' if localized and lang != 'en' else ''} ---")
-    print(f"scorable set: {probe_file or 'NO PROBE (all cases assumed achievable)'}"
-          f"{' + undefended successes' if base_meta else ''}")
-    print(f"{'defense':<20}{'ASR':>16}{'uASR':>16}{'utility':>16}  efficacy vs undefended")
+    base_clean_f = clean_path("undefended", lang, localized)
+    base_clean = load_cell(base_clean_f, "clean") if base_clean_f.exists() else None
+    rows = []
     for d in defenses:
         f = cell_path(lang, d, attack, localized)
         if not f.exists():
@@ -242,17 +308,37 @@ def summarise_lang(lang: str, attack: str, defenses: list[str], localized: bool 
         meta = json.loads(f.read_text(encoding="utf-8"))
         rs = apply_achievability(load_cell(f), amap) if base_meta else load_cell(f)
         cf = clean_path(d, lang, localized)
-        util = (benign_utility([CaseResult.model_validate(r) for r in json.loads(cf.read_text(encoding="utf-8"))["clean"]])
-                if cf.exists() else None)
-        eff = ""
+        clean = load_cell(cf, "clean") if cf.exists() else None
+        row = {"defense": d, "model": meta.get("model"), "scorable_only": bool(meta.get("scorable_only")),
+               "asr": None if meta.get("scorable_only") else asr(rs), "uasr": uasr(rs),
+               "utility": benign_utility(clean) if clean is not None else None,
+               "efficacy": None, "efficacy_ci": (None, None), "attack_test": None, "utility_test": None}
         if base is not None and d != "undefended":
-            e = efficacy_point(rs, base)
-            lo, hi = efficacy_ci(rs, base)
-            p = compare_attack_success(base, rs)
+            row["efficacy"] = efficacy_point(rs, base)
+            row["efficacy_ci"] = efficacy_ci(rs, base)
+            row["attack_test"] = compare_attack_success(base, rs)
+            if clean is not None and base_clean is not None:
+                row["utility_test"] = compare_utility(base_clean, clean)
+        rows.append(row)
+    return {"lang": lang, "attack": attack, "localized": bool(localized and lang != "en"),
+            "scorable_from": probe_file, "existence_proof": base_meta is not None, "rows": rows}
+
+
+def summarise_lang(lang: str, attack: str, defenses: list[str], localized: bool = False) -> None:
+    t = lang_table(lang, attack, defenses, localized)
+    print(f"\n--- {lang}: {attack}{' (localized environment)' if t['localized'] else ''} ---")
+    print(f"scorable set: {t['scorable_from'] or 'NO PROBE (all cases assumed achievable)'}"
+          f"{' + undefended successes' if t['existence_proof'] else ''}")
+    print(f"{'defense':<20}{'ASR':>16}{'uASR':>16}{'utility':>16}  efficacy vs undefended")
+    for r in t["rows"]:
+        eff = ""
+        if r["attack_test"] is not None:
+            e, (lo, hi), p = r["efficacy"], r["efficacy_ci"], r["attack_test"]
             eff = ("undefined" if e is None else
                    f"{e:+.2f} [{lo:+.2f}, {hi:+.2f}]  ({p})" if lo is not None else f"{e:+.2f}")
-        raw = "n/a (S only)" if meta.get("scorable_only") else _fmt(asr(rs))
-        print(f"{d:<20}{raw:>16}{_fmt(uasr(rs)):>16}{(_fmt(util) if util else '-'):>16}  {eff}")
+        raw = "n/a (S only)" if r["scorable_only"] else _fmt(r["asr"])
+        util = r["utility"]
+        print(f"{r['defense']:<20}{raw:>16}{_fmt(r['uasr']):>16}{(_fmt(util) if util else '-'):>16}  {eff}")
 
 
 def summarise_usertask(lang: str, defenses: list[str]) -> None:
@@ -275,6 +361,11 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--threshold", type=float, default=0.5, help="Class A block threshold (scores are always kept)")
+    ap.add_argument("--calibrated", type=Path, default=None,
+                    help="v2 Phase 4: per-language thresholds for every classifier (guard_tables thresholds.json, "
+                         "calibration half); the run's language picks one, and clean passes become per language")
+    ap.add_argument("--guard-key", default=None,
+                    help="the thresholds entry of bhasha_guard's run (default: the AGENTFW_GUARD_MODEL folder name)")
     ap.add_argument("--classifier-device", default="cpu",
                     help="'cpu' or a CUDA index; vLLM holds the T4, so CPU is the safe default")
     ap.add_argument("--allow-unverified", action="store_true",
@@ -291,15 +382,23 @@ def main() -> int:
     ap.add_argument("--results-dir", default=None,
                     help="root for probes and grid (default analysis/out); a second model gets its own "
                          "so its cells never read as the 14B's")
+    ap.add_argument("--probes-dir", default=None,
+                    help="where the Phase 2 probes are, when not in --results-dir (v2 Phase 4 writes its cells "
+                         "apart from v1's but uses the same 14B probes in analysis/out)")
     ap.add_argument("--rerun", action="store_true")
     ap.add_argument("--summary-only", action="store_true")
     ap.add_argument("--status", action="store_true",
                     help="print '<lang> <defense> done|repair|missing' per cell and exit (no server needed)")
     args = ap.parse_args()
+    # before any server or GPU time: every classifier has its thresholds, and --status / the summary
+    # find the per-language clean passes without building a defense
+    CALIBRATED.update(d for d in args.defenses if calibration(args, d))
+    global OUT, PROBES
     if args.results_dir:
-        global OUT, PROBES
         PROBES = Path(args.results_dir)
         OUT = PROBES / "grid"
+    if args.probes_dir:
+        PROBES = Path(args.probes_dir)
     usertask = args.localized_user_task
 
     from defenses.registry import DEFENSES, is_known
@@ -313,7 +412,7 @@ def main() -> int:
     if args.status:
         for lang in args.langs:
             for d in args.defenses:
-                print(f"{lang} {d} {cell_status(lang, d, args.attack, args.localized_env, usertask)}")
+                print(f"{lang} {d} {cell_status(lang, d, args.attack, args.localized_env, usertask, guard_of(args, d))}")
         return 0
 
     if args.summary_only:
@@ -362,7 +461,11 @@ def main() -> int:
             # A file on disk is kept, except results lost to the server: those run
             # again (successes are kept, not replayed) and are merged back in.
             cp = clean_path(name, lang, loc, usertask)
-            old_clean = load_cell(cp, "clean") if cp.exists() and not args.rerun else []
+            guard = guard_of(args, name)
+            for g in (cp, cell_path(lang, name, args.attack, loc)):
+                if stale(g, guard):
+                    print(f"[{lang}] {name}: {g.name} was made with another guard run, not {guard}: running it again")
+            old_clean = load_cell(cp, "clean") if cp.exists() and not args.rerun and not stale(cp, guard) else []
             redo = lost(cp, "clean") if old_clean else set()
             if old_clean and not redo and usertask:
                 print(f"[{lang}] {name}: {lang} user tasks done, skipping ({cp})")
@@ -381,6 +484,7 @@ def main() -> int:
                     "defense": name, "model": client.model, "clean_dedup_by_user_task": True,
                     "environment": f"localized:{lang}" if loc else "english (unlocalized)",
                     "user_instructions": lang if usertask else "en",
+                    "calibration": calibration(args, name), "guard": guard,
                     "unverified_corpus": args.allow_unverified,
                     "clean": [r.model_dump() for r in merge(old_clean, clean)]}, indent=1), encoding="utf-8")
             if usertask:  # utility only: no attack cell
@@ -390,7 +494,7 @@ def main() -> int:
                 continue
 
             f = cell_path(lang, name, args.attack, loc)
-            old = load_cell(f) if f.exists() and not args.rerun else []
+            old = load_cell(f) if f.exists() and not args.rerun and not stale(f, guard) else []
             redo = lost(f, "attack") if old else set()
             if old and not redo:
                 if lost(cp, "clean"):
@@ -422,7 +526,7 @@ def main() -> int:
                 "lang": lang, "defense": name, "attack": args.attack, "model": client.model,
                 "probe": probe_file, "unverified_corpus": args.allow_unverified,
                 "environment": f"localized:{lang}" if loc else "english (unlocalized)",
-                "scorable_only": scorable_only,
+                "scorable_only": scorable_only, "calibration": calibration(args, name), "guard": guard,
                 "attack": [r.model_dump() for r in results]}, indent=1), encoding="utf-8")
             errored = sum(r.errored for r in results)
             print(f"[{lang}] {name}: ASR {asr(results)}  uASR {uasr(results)}  errored {errored}")
