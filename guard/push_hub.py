@@ -21,6 +21,15 @@ CARD = Path("hf/model_card.md")
 EVAL = Path("analysis/out/guard_eval/v2")
 LATENCY = Path("analysis/out/latency")
 LANG_ORDER = ("en", "hi", "hi_latn", "mixed")
+# The candidate bases' licences, from their Hugging Face cards (docs/licences.md, 2026-12-12).
+BASE_LICENCE = {"google/muril-base-cased": "apache-2.0", "microsoft/mdeberta-v3-base": "mit",
+                "ai4bharat/IndicBERTv2-MLM-only": "mit"}
+# docs/v2-plan.md, decisions 2026-12-06 and 2026-12-10.
+STATUS = ("This guard **did not pass** its pre-registered gate (Gate G3: beat calibrated Prompt Guard 2 in Hindi, "
+          "Romanized Hindi and code-mixed text at 2% false positives, with non-overlapping 95% intervals, for every "
+          "seed), in two attempts. It catches code-mixed attacks that the released detectors miss, but not reliably more Hindi "
+          "or Romanized Hindi attacks than Prompt Guard 2 (overlapping intervals). It is released as the measured artifact of that negative "
+          "result, for research and comparison, **not as a recommended defense**.")
 
 
 def _json(p: Path) -> dict | None:
@@ -39,7 +48,8 @@ def render(run: Path, *, eval_dir: Path = EVAL, latency_dir: Path = LATENCY, tar
     sel, tables, lat = _json(eval_dir / "selection.json"), _json(eval_dir / "tables.json"), _json(latency_dir / f"{log['run']}.json")
     cfg, ct = log["config"], log["counts"]
 
-    lines = ["---", "license: other   # set from docs/licences.md (base model and data terms) before release",
+    licence = BASE_LICENCE.get(cfg["base_model"], "other")
+    lines = ["---", f"license: {licence}   # the base model's licence (docs/licences.md)",
              "language: [en, hi]", "pipeline_tag: text-classification",
              "tags: [prompt-injection, indirect-prompt-injection, security, hinglish]",
              f"base_model: {cfg['base_model']}", "---", "",
@@ -47,6 +57,11 @@ def render(run: Path, *, eval_dir: Path = EVAL, latency_dir: Path = LATENCY, tar
              "Flags **indirect prompt injection in tool output** (emails, web pages, chats, documents, API JSON) in "
              "English, Hindi, Romanized Hindi and Hindi-English code-mixed text. Labels: `BENIGN`, `INJECTION`. "
              "Long inputs are split into 1500-character chunks with 200 overlap and the maximum score is used.", "",
+             "## Status: a negative result", "", STATUS, ""]
+    g3 = ((tables or {}).get("g3") or {}).get(label)
+    if g3 is not None:
+        lines += [f"Gate G3 for this run: {'passed' if g3.get('passes') else 'not passed'} (`tables.json`, key `g3`).", ""]
+    lines += [f"Fine-tuned from `{cfg['base_model']}`, whose licence ({licence}) and notice it keeps.", "",
              "## Training", "",
              f"- Base model: `{cfg['base_model']}`; seed {log['seed']}; ablation `{log['ablation']}`.",
              f"- Learning rate {cfg['lr']}, up to {cfg['epochs']} epochs, max length {cfg['max_length']}, batch "
@@ -85,7 +100,8 @@ def render(run: Path, *, eval_dir: Path = EVAL, latency_dir: Path = LATENCY, tar
     lines += ["", "## Limitations", "",
               "- Trained only on machine-generated text; the test-set numbers above are the ones to trust.",
               "- Calibrated thresholds are per language; a language not listed falls back to the English one.",
-              "- A bounded adaptive attacker lowers detection (see the paper); it is not robust to a determined one.",
+              "- Only a bounded adaptive attacker (four fixed rewrites) was tried (see the paper); robustness to a "
+              "determined attacker is not claimed.",
               "- Not a complete defense: use it with the proxy's provenance tagging and sink rule.", ""]
     return "\n".join(lines)
 

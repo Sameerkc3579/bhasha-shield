@@ -208,3 +208,20 @@ def test_upload_needs_an_explicit_yes(data, tmp_path, monkeypatch):
     monkeypatch.setattr(P, "CARD", tmp_path / "card.md")
     with pytest.raises(SystemExit, match="--yes"):
         P.main(["--run", str(runs / "muril__full__s1"), "--repo", "x/y"])
+
+
+def test_model_card_states_the_negative_result_and_the_base_models_licence(data, tmp_path):
+    # Decision 2026-12-10: the guard did not pass Gate G3; its card must say so, and carry MuRIL's licence.
+    pytest.importorskip("sklearn")
+    from guard import push_hub as P
+
+    runs = tmp_path / "runs"
+    T.main(["--config", str(T.CONFIGS / "muril_a2.yaml"), "--data", str(data), "--out", str(runs), "--fake"])
+    ev = tmp_path / "eval"
+    ev.mkdir()
+    (ev / "tables.json").write_text(json.dumps({"defenses": {}, "g3": {"bhasha_guard@muril_a2__full__s1": {
+        "passes": False}}}), encoding="utf-8")
+    card = P.render(runs / "muril_a2__full__s1", eval_dir=ev, latency_dir=tmp_path / "lat")
+    assert "license: apache-2.0" in card and "did not pass" in card
+    assert "Gate G3 for this run: not passed" in card
+    assert "lowers detection" not in card          # not measured for the guard when the card was written
