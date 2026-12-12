@@ -279,6 +279,16 @@ The goal is a large, varied, labelled training set that **shares nothing** with 
    *Same day:* (2) failed: at a 0.85 share vLLM could not start the 14B with its 12,288-token context on the T4,
    so the classifiers stay on the CPU (share 0.95), as in the cells already run. (1) and (3) stand.
 
+   **Decision 2026-12-13 (R1): the grid finishes without the guard; Phase 5's guard steps are dropped.** The
+   retrain's kept weights (`muril_a2r__full__s1`) were also gone from Drive at the next session (not in Trash, not
+   on the laptop; no notebook deletes them; cause unknown). The English guard cell, run with the retrain, is kept
+   and reported: it changes nothing (efficacy 0, McNemar p = 1), so **Gate G4 is not passed** whatever the other
+   languages show, and the guard's remaining cells cannot change a conclusion. **The grid stops here**: Phase 4
+   reports the cells already run (English: undefended, Prompt Guard 2, sandwich, guard; Hindi, the English template
+   around the Hindi goal: undefended), and the paper says the other languages' defended cells were not run. No
+   adaptive attack, latency or demo for the guard, and no guard model is released; the release is the benchmark and
+   the training set. (The grid notebook can still run the rest without a guard, with `GUARD_RUN = ""`.)
+
 ### Phase 4 — Agent-level grid (weeks 6–8)
 
 1. Add `defenses/classifiers/bhasha_guard.py`, register it, and test it with the fake model.

@@ -38,13 +38,13 @@ def test_training_notebook_reads_the_pin_and_trains_the_second_attempt_only():
 
 def test_grid_notebook_uses_the_retrained_guard_and_fits_its_thresholds_if_missing():
     src = _code("agent_grid_v2_colab.ipynb")
-    assert 'GUARD_RUN  = "muril_a2r__full__s1"' in src
+    assert 'GUARD_RUN  = ""' in src and "if GUARD_RUN:" in src   # 2026-12-13: no guard (weights lost twice)
     assert "if GUARD_KEY not in th:" in src and "agentfw_guard/results/{GUARD_RUN}" in src
     assert '"--g3", *A2' in src   # the retrain's thresholds are fitted, but G3 is not re-checked on it
 
 
 def test_grid_notebook_is_the_shorter_grid_of_2026_12_12():
     src = _code("agent_grid_v2_colab.ipynb")
-    assert 'return ["undefended", "bhasha_guard", PG2[lang], "sandwich"]' in src      # no guard + sandwich
+    assert 'return ["undefended", *(["bhasha_guard"] if GUARD_RUN else []), PG2[lang], "sandwich"]' in src
     assert '"--classifier-device", "cpu"]' in src and "GPU_UTIL   = 0.95" in src   # GPU classifiers did not fit
     assert "FALLBACK_MODEL = None" in src and "No fallback in v2" in src            # never the 7B
