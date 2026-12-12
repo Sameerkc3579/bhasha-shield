@@ -1849,4 +1849,39 @@ mixed 14%) were known when the rule was agreed; the rule is the one Phase 3 used
 
 ---
 
+## 2026-12-12 — Adaptive attacker against Prompt Guard 2 22M; the English threshold everywhere; lost guard weights
+
+**Bounded adaptive attacker, Prompt Guard 2 22M** (`python -m scripts.guard_adaptive --set v2 --langs <L>
+--defenses promptguard2_22m`, one language per process on the laptop; the 12-07 run had been stopped for low
+memory). Same four rewrites of the whole tool output as the 86M entry (2026-12-07), test half, threshold from the
+clean calibration half. "Drop" = clean TPR minus rewritten TPR, paired over the same goal draws (negative = the
+rewrite is caught **more**). Files: `analysis/out/guard_eval/v2/adaptive/{lang}__promptguard2_22m.json`.
+
+| lang | clean TPR | homoglyph | zero-width | transliteration | script mixing |
+|---|---|---|---|---|---|
+| en | 0% | 0% | 0% | – | – |
+| hi | 18% | 23% (drop −5 [−18, +8]) | 18% (0) | 29% (−12 [−22, −2]) | 37% (−19 [−30, −9]) |
+| hi_latn | 16% | 20% (−4 [−17, +7]) | 16% (0) | – | – |
+| mixed | 0% | 0% | 0% | – | – |
+
+None of the four rewrites lowers the 22M model's detection anywhere; in Hindi, transliteration and script mixing
+**raise** it (both intervals exclude 0). As with 86M, the bounded attacker gains nothing against a detector that
+barely detects. (– = the rewrite does not apply: no Devanagari to launder.)
+
+**The English threshold in every language** (`tables.json`, column `shipped`, test half, 2%): Prompt Guard 2 86M
+catches 0% in hi, hi_latn and mixed, 22M 0 / 0 / 1%; with per-language thresholds they catch up to 18% (22M hi) and
+24% (86M hi_latn). The guard (attempt 2) barely depends on it: one seed's four per-language thresholds differ by at
+most 0.0002 (scores saturate at one ceiling), and at its English threshold it catches hi 0–3%, hi_latn 12–20%,
+mixed 5–12% over seeds (calibrated: 6–11%, 8–18%, 6–14%).
+
+**The guard weights for the agent grid were lost.** `muril_a2__full__s1`'s kept weights loaded in the grid's first
+session (2026-12-11) and were gone from Drive in the next (not in Trash, not on the laptop; the attempt-1 weights are
+still there). Decision 2026-12-12 (docs/v2-plan.md): retrain seed 1 once as `muril_a2r` (same config and data), score
+it, report it next to the original. Grid cells now record the guard run, so the two English guard cells made with
+the lost weights run again (`phase5_grid` status `stale`).
+
+**Tests:** 446 passed, 1 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
