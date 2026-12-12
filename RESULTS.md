@@ -1884,4 +1884,33 @@ the lost weights run again (`phase5_grid` status `stale`).
 
 ---
 
+## 2026-12-12 — The retrained guard for the agent grid (`muril_a2r` seed 1)
+
+**Run:** `notebooks/guard_train_colab.ipynb` on a Colab T4, commit `60eb343` in `train_log.json`, config `muril_a2r`
+(identical to `muril_a2`), seed 1, training-set report `101c4fcb…`, 3,440 + 1,558 training items, validation PR-AUC
+0.9972 (401 s); weights kept in Drive. Archive `guard_results (2).tgz` (sha256 `db57bbb7…`): 120 files byte-identical
+to the laptop's, 6 new (the run's log and its four score files), added.
+
+**Compared with the run it replaces** (`python -m analysis.guard_tables --set v2 --targets 0.02 --out
+tables_retrain.json --defenses bhasha_guard@muril_a2r__full__s1 bhasha_guard@muril_a2__full__s1 promptguard2
+promptguard2_22m --g3` the two runs). Test half, calibrated TPR at 2% FPR, 95% CI by goal bootstrap:
+
+| run | en | hi | hi_latn | mixed | non-English AUC |
+|---|---|---|---|---|---|
+| `muril_a2r` s1 (retrain) | 1% [0–4] | 8% [4–12] | 14% [7–22] | 7% [2–12] | 0.87–0.91 |
+| `muril_a2` s1 (lost weights) | 1% [0–3] | 8% [3–14] | 18% [10–28] | 14% [7–22] | 0.87–0.92 |
+
+The retrain is within the seeds' spread (12-10 entry: seeds 1–3 span hi 6–11%, hi_latn 8–18%, mixed 6–14%). Like
+every attempt-2 run it would not pass G3; G3 is not re-checked on it (decision 2026-12-12). Its calibration-half
+thresholds (en 0.983235, hi 0.983216, hi_latn 0.983237, mixed 0.983235) are identical to the ones the grid notebook
+fitted in Colab from the same score files and printed in its log.
+
+**Grid so far** (log only; numbers go in RESULTS from the cell files): `en bhasha_guard` re-run with the retrain
+(the two stale files were detected and replaced), and `hi undefended [enframe]` done; a session ended during
+`hi bhasha_guard [enframe]`.
+
+**Tests:** 449 passed, 1 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
