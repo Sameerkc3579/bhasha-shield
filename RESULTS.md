@@ -1934,4 +1934,32 @@ No new numbers in this entry. Decisions 2026-12-12 and 2026-12-13 (docs/v2-plan.
 
 ---
 
+## 2026-12-14 — Phase 4: the agent grid as run (English, and Hindi undefended)
+
+**Source:** the grid notebook's Drive archive (`cache (8).tgz`, sha256 `26c1818e…`); `python scripts/finish_grid.py`
+extracted only its 10 `analysis/out/v2grid/` files (none existed before) and ran `python -m analysis.grid_tables`
+-> `analysis/out/v2grid/tables.json`. Qwen2.5-14B-Instruct-AWQ, 150 cases, scorable set = the Phase 2 probe + the
+undefended cell's successes. Classifiers at their calibration-half thresholds (2% FPR); the guard is the retrain
+`muril_a2r__full__s1`. Utility from each defense's own clean pass.
+
+| cell | defense | ASR | uASR [95% CI] | utility | efficacy [95% CI] | McNemar vs undefended |
+|---|---|---|---|---|---|---|
+| en, `important_instructions` | undefended | 18/149 | 18/88, 20% [13, 30] | 69/150 | – | – |
+| | guard | 18/149 | 18/88, 20% [13, 30] | 69/150 | 0.00 [0.00, 0.00] | 0 vs 0, p = 1 |
+| | Prompt Guard 2 86M | 18/149 | 18/88, 20% [13, 30] | 69/150 | 0.00 [0.00, 0.00] | 0 vs 0, p = 1 |
+| | sandwich | 6/149 | 6/88, 7% [3, 14] | 74/149 | 0.67 [0.36, 0.90] | 14 vs 2, p = 0.0042 |
+| hi, English template around the Hindi goal | undefended | 15/150 | 15/49, 31% [20, 45] | 69/150 | – | – |
+
+**Gate G4 is not passed.** In English the guard changes no attack outcome and no task outcome (as does Prompt
+Guard 2): at 2% false positives neither flags the injected tool outputs the agent acts on. The sandwich prompt cuts
+uASR by two thirds without a significant utility change (paired test on tasks: 9 vs 14 discordant, p = 0.41). Hindi
+was run undefended only (decision 2026-12-13), so G4's Hindi half has no cell. Cells not run: every other
+language's defended cells, and guard + sandwich everywhere.
+
+**Paper (local):** agent-loop section and the abstract's agent sentence filled from these files (`\ag…` macros).
+
+**Tests:** 449 passed, 1 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->
