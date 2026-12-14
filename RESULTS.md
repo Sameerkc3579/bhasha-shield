@@ -1913,4 +1913,25 @@ fitted in Colab from the same score files and printed in its log.
 
 ---
 
+## 2026-12-14 — v2 wound up: where every part stands
+
+No new numbers in this entry. Decisions 2026-12-12 and 2026-12-13 (docs/v2-plan.md) close the experiments:
+
+- **Lost weights, twice.** `muril_a2r__full__s1`'s weights were gone from Drive at the session after they were
+  used, as `muril_a2__full__s1`'s had been (not in Trash, not on the laptop; no notebook deletes them). Cause
+  unknown. No further retrain.
+- **Agent grid stopped** after the cells already run: English with undefended, Prompt Guard 2, sandwich and the
+  guard (the retrain), and Hindi undefended with the English template. The other cells were not run. Their numbers
+  enter this file only from the cell files: they are in the grid's Drive archive (`My Drive/agentfw/cache.tgz`),
+  not yet on the laptop. `python scripts/finish_grid.py <cache.tgz>` extracts only `analysis/out/v2grid/`, runs
+  `python -m analysis.grid_tables` (table, McNemar tests, Gate G4) and fills the paper; the next entry records them.
+- **Phase 5 for the guard dropped**: no adaptive attack, latency or demo, and no guard model released. Prompt
+  Guard 2's bounded adaptive attacker is reported (2026-12-07, 2026-12-12).
+- **Release** (after R1's go-ahead): the frozen benchmark and the training set; the licence table (pre-filled,
+  `docs/licences.md`) and the anonymity check (`docs/anonymity.md`) are ready.
+
+**Tests:** 449 passed, 1 skipped.
+
+---
+
 <!-- Next entry goes here. Date it. Include the bad weeks. -->

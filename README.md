@@ -63,9 +63,9 @@ Plan and gates: [`docs/v2-plan.md`](docs/v2-plan.md). Every number below is in [
 | G1 frozen test set | **passed** (2026-11-19): `corpus/testset/v2/`, four languages, split by attacker goal into a calibration and a test half, SHA-256 pinned |
 | G2 training set | **passed** (2026-12-05; second build 2026-12-07): synthetic, leakage-audited, 5% sample checked by an LLM (labelled as such) |
 | G3 the guard beats calibrated Prompt Guard 2 | **not passed**, in two attempts fixed in advance (2026-12-06, 2026-12-10): it catches code-mixed attacks no released detector catches, but not more Hindi or Romanized Hindi attacks. v2 is reported as a negative result; ablations done (2026-12-11) |
-| G4 agent grid | running on Colab (`notebooks/agent_grid_v2_colab.ipynb`); the guard is one measured defense |
-| G5 latency, demo | pending |
-| G6 release, paper | pending (USENIX SAIS '27, double-blind: [`docs/anonymity.md`](docs/anonymity.md)) |
+| G4 agent grid | **stopped** (decision 2026-12-13): English with every defense and Hindi undefended were run; the guard's weights were lost twice, and G4 cannot pass (see the plan). Final table: `python scripts/finish_grid.py <cache.tgz>` then `python -m analysis.grid_tables` |
+| G5 latency, demo | **dropped for the guard** (decision 2026-12-13: no weights, gate failed); Prompt Guard 2's bounded adaptive attacker is done (RESULTS 2026-12-07, 2026-12-12) |
+| G6 release, paper | to release: the benchmark and the training set (no guard model), after R1 approves the public upload; paper and anonymous copies pending (USENIX SAIS '27, double-blind: [`docs/anonymity.md`](docs/anonymity.md)) |
 
 **One command per table** (each reads files on disk and runs no model unless stated):
 
