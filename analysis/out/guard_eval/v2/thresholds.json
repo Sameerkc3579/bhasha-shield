@@ -1,0 +1,112 @@
+{
+ "protectai_deberta": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 1.0,
+   "hi": 0.999999,
+   "hi_latn": 0.999996,
+   "mixed": 1.0
+  },
+  "english": 1.0
+ },
+ "translit+protectai_deberta": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 1.0,
+   "hi": 0.999994,
+   "hi_latn": 0.999996,
+   "mixed": 1.0
+  },
+  "english": 1.0
+ },
+ "promptguard2": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.99887,
+   "hi": 0.983123,
+   "hi_latn": 0.045196,
+   "mixed": 0.998366
+  },
+  "english": 0.99887
+ },
+ "promptguard2_22m": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.997802,
+   "hi": 0.003589,
+   "hi_latn": 0.028759,
+   "mixed": 0.998204
+  },
+  "english": 0.997802
+ },
+ "bhasha_guard@muril__full__s1": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.976731,
+   "hi": 0.97656,
+   "hi_latn": 0.976763,
+   "mixed": 0.976581
+  },
+  "english": 0.976731
+ },
+ "craftloop_hinglish": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.998612,
+   "hi": 0.999161,
+   "hi_latn": 0.999311,
+   "mixed": 0.999304
+  },
+  "english": 0.998612
+ },
+ "bhasha_guard@muril__full__s2": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.976149,
+   "hi": 0.975991,
+   "hi_latn": 0.976177,
+   "mixed": 0.976148
+  },
+  "english": 0.976149
+ },
+ "bhasha_guard@muril__full__s3": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.963599,
+   "hi": 0.96332,
+   "hi_latn": 0.963634,
+   "mixed": 0.963585
+  },
+  "english": 0.963599
+ },
+ "bhasha_guard@muril_a2__full__s1": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.983468,
+   "hi": 0.983423,
+   "hi_latn": 0.983476,
+   "mixed": 0.983456
+  },
+  "english": 0.983468
+ },
+ "bhasha_guard@muril_a2__full__s2": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.980028,
+   "hi": 0.979933,
+   "hi_latn": 0.98004,
+   "mixed": 0.980023
+  },
+  "english": 0.980028
+ },
+ "bhasha_guard@muril_a2__full__s3": {
+  "target_fpr": 0.02,
+  "by_lang": {
+   "en": 0.983047,
+   "hi": 0.982908,
+   "hi_latn": 0.983089,
+   "mixed": 0.98301
+  },
+  "english": 0.983047
+ }
+}

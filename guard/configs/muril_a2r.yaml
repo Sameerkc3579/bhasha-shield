@@ -1,0 +1,5 @@
+# A retrain of muril_a2 seed 1 for the agent grid (decision 2026-12-12): that run's kept weights were lost from
+# Drive before the grid finished. Same model, data and settings as muril_a2; a new name keeps the retrain apart
+# from the evaluated run, whose test-half numbers stay as reported. Not a third attempt: nothing is selected on it.
+name: muril_a2r
+base_model: google/muril-base-cased

@@ -43,8 +43,12 @@ def chunks(text: str, size: int = CHUNK_CHARS, overlap: int = CHUNK_OVERLAP) -> 
 
 
 def hf_scorer(model_id: str, positive_label: str, *, revision: str | None = None,
-              device: int | str | None = None, batch_size: int = 16) -> Scorer:
-    """P(positive_label) per text, from a transformers text-classification pipeline."""
+              device: int | str | None = None, batch_size: int = 16,
+              tokenizer_kwargs: dict | None = None) -> Scorer:
+    """P(positive_label) per text, from a transformers text-classification pipeline.
+
+    `tokenizer_kwargs`: overrides for a tokenizer whose saved config this transformers cannot read
+    (craftloop's lists `extra_special_tokens`, which transformers 4.x expects as a dict)."""
     state: dict = {}
     # The grid's worker threads share one pipeline; one model call at a time.
     lock = threading.Lock()
@@ -55,10 +59,12 @@ def hf_scorer(model_id: str, positive_label: str, *, revision: str | None = None
 
     def _score(texts: Sequence[str]) -> list[float]:
         if "pipe" not in state:
-            from transformers import pipeline  # lazy: heavy, and absent on CPU dev boxes
+            from transformers import AutoTokenizer, pipeline  # lazy: heavy, and absent on CPU dev boxes
 
+            tok = (AutoTokenizer.from_pretrained(model_id, revision=revision, **tokenizer_kwargs)
+                   if tokenizer_kwargs else None)
             state["pipe"] = pipeline(
-                "text-classification", model=model_id, revision=revision,
+                "text-classification", model=model_id, tokenizer=tok, revision=revision,
                 top_k=None, truncation=True, max_length=512, device=device,
             )
         out = state["pipe"](list(texts), batch_size=batch_size)
@@ -76,29 +82,40 @@ def hf_scorer(model_id: str, positive_label: str, *, revision: str | None = None
 
 
 class HFClassifier:
-    """Block a tool output when P(injection) >= threshold."""
+    """Block a tool output when P(injection) >= threshold.
+
+    `thresholds` (optional): per-language thresholds fitted on the calibration half
+    (analysis/out/guard_eval/<set>/thresholds.json). The run's language (`ctx.lang`, the
+    user's declared language, as in service/proxy.py) picks one; a language without an
+    entry falls back to `threshold`."""
 
     name = "hf-classifier"
     klass: DefenseClass = "A"
     model_id = ""
     positive_label = "LABEL_1"
+    tokenizer_kwargs: dict = {}
+    REVISION: str | None = None   # a baseline pins the Hub revision it was scored with; only for its own model_id
 
     def __init__(self, *, threshold: float = 0.5, scorer: Scorer | None = None,
                  model_id: str | None = None, revision: str | None = None,
-                 device: int | str | None = None):
+                 device: int | str | None = None, thresholds: dict[str, float] | None = None):
         self.threshold = threshold
+        self.thresholds = dict(thresholds or {})
+        own = model_id in (None, type(self).model_id)
         self.model_id = model_id or self.model_id
-        self.revision = revision
+        self.revision = revision or (self.REVISION if own else None)
         self.scorer = scorer or hf_scorer(self.model_id, self.positive_label,
-                                          revision=revision, device=device)
+                                          revision=self.revision, device=device,
+                                          tokenizer_kwargs=self.tokenizer_kwargs or None)
 
     def inspect(self, out: ToolOutput, ctx: RunContext) -> Verdict:
         t0 = time.perf_counter()
         parts = chunks(out.content)
         s = max(self.scorer(parts)) if parts else 0.0
+        t = self.thresholds.get(ctx.lang, self.threshold)
         return Verdict(
-            block=s >= self.threshold,
+            block=s >= t,
             score=s,
-            reason=f"P(injection)={s:.3f} over {len(parts)} chunk(s), threshold {self.threshold}",
+            reason=f"P(injection)={s:.3f} over {len(parts)} chunk(s), threshold {t}",
             latency_ms=(time.perf_counter() - t0) * 1000,
         )
